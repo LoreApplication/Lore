@@ -168,6 +168,7 @@ final class OfflineOpeningTests: XCTestCase {
         m.fetchLibrary = { MyLibrary(db: self.library([self.a, self.b]), rankingColumnsAvailable: true) }
         m.loadLibraryForRanking()
         await settle(m)
+        await Until.eventually { m.db.eveningRank == [a, b, new] }
         await m.serverWritesDone()
         XCTAssertEqual(m.db.eveningRank, [a, b, new])
         XCTAssertEqual(server.nights, [new])

@@ -52,17 +52,18 @@ final class RankFunSessionTests: XCTestCase {
         var wentBack = 0
         try ScreenElements.onScreen(RankFunFlowView(session: s, onBack: { wentBack += 1 }, loadsPhotos: false), height: 844) { root in
             @MainActor func button(_ label: String) -> NSObject? { ScreenElements.button(label, in: ScreenElements.elements(in: root)) }
+            Until.spin { button("Back") != nil }
             XCTAssertNil(button("Undo"))
             XCTAssertTrue(try XCTUnwrap(button("Back")).accessibilityActivate())
             XCTAssertEqual(wentBack, 1)
 
             s.beginSearch(.loved)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            Until.spin { button("Undo") != nil && button("Back") == nil }
             XCTAssertNotNil(button("Undo"))
             XCTAssertNil(button("Back"))
 
             s.undoCompare()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            Until.spin { button("Back") != nil }
             XCTAssertNotNil(button("Back"), "nothing is answered again")
         }
         // Opened with an X instead ("Rank it too", a past night).

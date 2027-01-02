@@ -171,7 +171,11 @@ final class AppleSignInTests: XCTestCase {
             XCTAssertFalse(labels.contains(AccountForm.switchTitle(.signUp)), "asked once")
             let logIn = try XCTUnwrap(ScreenElements.button(HaveAccountCard.action, in: elements))
             XCTAssertTrue(logIn.accessibilityActivate())
-            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            try Until.spin {
+                let now = try labelsNow()
+                return now.contains("Forgot password?") && !now.contains(HaveAccountCard.question)
+                    && !requests("/auth/v1/logout").isEmpty
+            }
             let after = try labelsNow()
             XCTAssertTrue(after.contains("Log in with the email you joined with."), "\(after)")
             XCTAssertTrue(after.contains("Forgot password?"), "\(after)")

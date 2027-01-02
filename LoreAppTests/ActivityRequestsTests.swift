@@ -85,8 +85,7 @@ final class ActivityRequestsProfileTests: XCTestCase {
     override func tearDown() async throws { URLProtocol.unregisterClass(ActivityOfflineStub.self) }
 
     private func wait(_ done: () -> Bool) {
-        let deadline = Date().addingTimeInterval(5)
-        while !done() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        Until.spin(done)
     }
 
     func testAProfileOpenedFromAnInlineRequestStaysOpenWhenItsRowGoes() throws {

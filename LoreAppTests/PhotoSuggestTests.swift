@@ -168,7 +168,9 @@ final class PhotoSuggestTests: XCTestCase {
     /// "Add a place" leads, then the day's places, labeled as from your photos. The places you've
     /// already been aren't on it.
     func testAddAStopLeadsAndThePhotosPlacesFollow() throws {
-        try ScreenElements.read(screen(night(), sources())) { elements in
+        try ScreenElements.read(screen(night(), sources()), once: {
+            ScreenElements.button("Add Pacha, 1 AM, 1 photo", in: $0) != nil
+        }) { elements in
             let labels = ScreenElements.labels(elements)
             let add = try XCTUnwrap(ScreenElements.button("Add a place", in: elements), "\(labels)")
             let title = try XCTUnwrap(elements.first { $0.accessibilityLabel == "from your photos" }, "\(labels)")
@@ -185,10 +187,12 @@ final class PhotoSuggestTests: XCTestCase {
     /// One tap: the place, at the time of its photos, with its photos.
     func testTappingAPlacePutsItOnTheNight() throws {
         let box = night()
-        try ScreenElements.read(screen(box, sources())) { elements in
+        try ScreenElements.read(screen(box, sources()), once: {
+            ScreenElements.button("Add Bar Pisellino, 9:10 PM, 2 photos", in: $0) != nil
+        }) { elements in
             let row = try XCTUnwrap(ScreenElements.button("Add Bar Pisellino, 9:10 PM, 2 photos", in: elements))
             XCTAssertTrue(row.accessibilityActivate())
-            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            spin { box.flow.stops.first?.photos.count == 2 }
         }
         let stop = try XCTUnwrap(box.flow.stops.first)
         XCTAssertEqual(box.flow.stops.count, 1)
@@ -203,7 +207,9 @@ final class PhotoSuggestTests: XCTestCase {
     func testTheRestStayOfferedUnderTheStops() throws {
         let stop = StopDraft(tmpId: "t1", name: "Bar Pisellino", category: .drinks, timeMinutes: 21 * 60 + 10,
                              latitude: pisellino.lat, longitude: pisellino.lon)
-        try ScreenElements.read(screen(night([stop]), sources()), height: 2_400) { elements in
+        try ScreenElements.read(screen(night([stop]), sources()), height: 2_400, once: {
+            ScreenElements.button("Add Pacha, 1 AM, 1 photo", in: $0) != nil
+        }) { elements in
             let labels = ScreenElements.labels(elements)
             XCTAssertNotNil(ScreenElements.button("Add a place", in: elements), "\(labels)")
             XCTAssertTrue(labels.contains("also from your photos"), "\(labels)")
@@ -232,9 +238,10 @@ final class PhotoSuggestTests: XCTestCase {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             box.flow.stops = [StopDraft(tmpId: "mine", name: "Smalls", category: .activity, timeMinutes: 23 * 60)]
         }
-        try ScreenElements.read(XLLayoutProbe.flowPage(LiveScreen(box: box, from: slow))) { elements in
-            let wait = Date().addingTimeInterval(5)
-            while !slow.isHolding, Date() < wait { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        try ScreenElements.read(XLLayoutProbe.flowPage(LiveScreen(box: box, from: slow)), once: {
+            slow.isHolding
+                && ScreenElements.button(LogNightView.rankTitle, in: $0)?.accessibilityTraits.contains(.notEnabled) == false
+        }) { elements in
             XCTAssertTrue(slow.isHolding, "the places are still being looked up")
             let rank = try XCTUnwrap(ScreenElements.button(LogNightView.rankTitle, in: elements),
                                      "\(ScreenElements.labels(elements))")
@@ -254,8 +261,7 @@ final class PhotoSuggestTests: XCTestCase {
                                       endsAt: start.addingTimeInterval(7_200), location: "Employees Only, 510 Hudson St",
                                       latitude: 40.7339, longitude: -74.0055)]
         try ScreenElements.read(XLLayoutProbe.flowPage(LiveScreen(box: box, from: from))) { _ in
-            let wait = Date().addingTimeInterval(5)
-            while box.flow.stops.isEmpty, Date() < wait { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+            spin { !box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.map(\.name), ["Employees Only"])
         }
     }
@@ -272,9 +278,8 @@ final class PhotoSuggestTests: XCTestCase {
         return from
     }
 
-    private func spin(_ seconds: TimeInterval = 5, until done: () -> Bool) {
-        let end = Date().addingTimeInterval(seconds)
-        while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    private func spin(_ seconds: TimeInterval = Until.limit, until done: () -> Bool) {
+        Until.spin(limit: seconds, done)
     }
 
     private func saturdayBox() -> LiveBox {
@@ -291,7 +296,7 @@ final class PhotoSuggestTests: XCTestCase {
             spin { !box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.map(\.name), ["Employees Only"])
             box.flow.date = earlier
-            spin(1) { box.flow.stops.isEmpty }
+            spin { box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.map(\.name), [], "last night's bar is still on Dec 5")
             // Back to Saturday, and it's back.
             box.flow.date = saturday
@@ -310,7 +315,7 @@ final class PhotoSuggestTests: XCTestCase {
             box.flow.title = "Jazz night"
             box.flow.person = "Sam"
             box.flow.date = earlier
-            spin(1) { box.flow.stops.count == 1 }
+            spin { box.flow.stops.count == 1 }
             XCTAssertEqual(box.flow.stops.map(\.name), ["Smalls"])
             XCTAssertEqual(box.flow.title, "Jazz night")
             XCTAssertEqual(box.flow.person, "Sam")
@@ -361,12 +366,12 @@ final class PhotoSuggestTests: XCTestCase {
             XCTAssertEqual(box.flow.stops.count, 1)
             XCTAssertTrue(box.flow.onlyMe)
             box.flow.date = earlier
-            spin(1) { box.flow.stops.isEmpty }
+            spin { box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.count, 0)
             XCTAssertEqual(box.flow.title, "")
             XCTAssertFalse(box.flow.onlyMe)
             box.flow.date = saturday
-            spin(1) { !box.flow.stops.isEmpty }
+            spin { !box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.map(\.tmpId), ["eo"])
             XCTAssertEqual(box.flow.title, "Employees Only, then home")
             XCTAssertTrue(box.flow.onlyMe)
@@ -487,7 +492,7 @@ final class PhotoSuggestTests: XCTestCase {
             XCTAssertEqual(box.flow.title, "Maya's birthday")
             XCTAssertTrue(box.flow.onlyMe)
             box.flow.date = earlier
-            spin(1) { box.flow.stops.isEmpty }
+            spin { box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.count, 0, "Lore's stop leaves")
             XCTAssertEqual(box.flow.title, "Maya's birthday")
             XCTAssertTrue(box.flow.onlyMe, "a night kept to yourself would be shared")
@@ -502,8 +507,9 @@ final class PhotoSuggestTests: XCTestCase {
         let box = saturdayBox()
         try ScreenElements.onScreen(XLLayoutProbe.flowPage(LiveScreen(box: box, from: try fillsSaturday()))) { root in
             spin { !box.flow.stops.isEmpty }
-            spin(0.5) { false }
             @MainActor func button(_ label: String) throws -> NSObject {
+                spin { ScreenElements.button(label, in: ScreenElements.elements(in: root)) != nil }
+                ScreenElements.waitUntilStill(root)
                 let on = ScreenElements.elements(in: root)
                 return try XCTUnwrap(ScreenElements.button(label, in: on), "\(label): \(ScreenElements.labels(on))")
             }
@@ -511,10 +517,10 @@ final class PhotoSuggestTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(x.accessibilityFrame.width, 43.5)
             XCTAssertGreaterThanOrEqual(x.accessibilityFrame.height, 43.5)
             XCTAssertTrue(x.accessibilityActivate())
-            spin(0.5) { false }
+            spin { box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.count, 0)
             XCTAssertTrue(try button("Undo, put Employees Only back").accessibilityActivate())
-            spin(0.5) { false }
+            spin { !box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.map(\.name), ["Employees Only"])
 
             XCTAssertTrue(try button("Remove Employees Only").accessibilityActivate())
@@ -551,17 +557,20 @@ final class PhotoSuggestTests: XCTestCase {
         let box = saturdayBox()
         let steps = Steps()
         try ScreenElements.onScreen(XLLayoutProbe.flowPage(RankAndBack(box: box, steps: steps, from: try fillsSaturday()))) { root in
-            spin { !box.flow.stops.isEmpty }
-            spin(0.5) { false }
+            spin { ScreenElements.button("Remove Employees Only", in: ScreenElements.elements(in: root)) != nil }
+            ScreenElements.waitUntilStill(root)
             let on = ScreenElements.elements(in: root)
             let x = try XCTUnwrap(ScreenElements.button("Remove Employees Only", in: on), "\(ScreenElements.labels(on))")
             XCTAssertTrue(x.accessibilityActivate())
-            spin(0.5) { false }
+            spin { box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.count, 0)
 
+            @MainActor func shows(_ label: String) -> Bool { ScreenElements.labels(ScreenElements.elements(in: root)).contains(label) }
             steps.ranking = true
-            spin(0.5) { false }
+            spin { shows("Ranking") }
             steps.ranking = false
+            spin { !shows("Ranking") && shows("Add a place") }
+            // Time for it to read that night again.
             spin(0.5) { false }
             box.flow.date = earlier
             spin(1) { false }
@@ -599,7 +608,9 @@ final class PhotoSuggestTests: XCTestCase {
             (sources(access: .notAsked), PhotoSuggestText.askTitle, PhotoSuggestText.askButton),
         ]
         for (from, line, button) in cases {
-            try ScreenElements.read(screen(night(), from)) { elements in
+            try ScreenElements.read(screen(night(), from), once: {
+                ScreenElements.labels($0).contains { $0.contains(line) }
+            }) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertTrue(labels.contains { $0.contains(line) }, "\(line): \(labels)")
                 XCTAssertNotNil(ScreenElements.button("Add a place", in: elements), "\(line): \(labels)")
@@ -623,11 +634,13 @@ final class PhotoSuggestTests: XCTestCase {
     /// Continue asks, then reads that day.
     func testAllowingPhotosBringsTheDaysPlaces() throws {
         let from = sources(access: .notAsked)
-        try ScreenElements.read(screen(night(), from)) { elements in
+        try ScreenElements.read(screen(night(), from), once: {
+            ScreenElements.button(PhotoSuggestText.askButton, in: $0) != nil
+        }) { elements in
             let ask = try XCTUnwrap(ScreenElements.button(PhotoSuggestText.askButton, in: elements))
             XCTAssertEqual(from.photoAsks, 0, "it never asks by itself")
             XCTAssertTrue(ask.accessibilityActivate())
-            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            spin { from.photoAsks > 0 && from.backgroundPhotoReads > 0 }
             XCTAssertEqual(from.photoAsks, 1)
             XCTAssertGreaterThan(from.backgroundPhotoReads, 0)
         }
@@ -660,11 +673,11 @@ final class PhotoSuggestTests: XCTestCase {
             }
             XCTAssertTrue(try button("Last night").accessibilityTraits.contains(.selected))
             XCTAssertTrue(try button("Thursday").accessibilityActivate())
-            spin(0.3) { false }
+            spin { (try? button("Thursday"))?.accessibilityTraits.contains(.selected) == true }
             XCTAssertEqual(box.flow.date, "2026-12-17")
             XCTAssertTrue(try button("Thursday").accessibilityTraits.contains(.selected))
             box.flow.date = earlier
-            spin(0.3) { false }
+            spin { (try? button("Another night"))?.accessibilityValue == "Dec 5, 2026" }
             XCTAssertEqual(try button("Another night").accessibilityValue, "Dec 5, 2026")
         }
     }

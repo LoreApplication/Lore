@@ -66,7 +66,7 @@ final class SidePhotosTests: XCTestCase {
     }
 
     private func settle(until done: () -> Bool) async {
-        for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(20)) }
+        await Until.eventually(done)
     }
 
     private func page(_ model: NightAddModel, onNext: @escaping () -> Void = {}) -> SidePhotosPage {

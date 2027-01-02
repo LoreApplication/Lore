@@ -222,6 +222,91 @@ struct ProfileHeaderPinned: View {
     }
 }
 
+// MARK: - The pinned tabs
+
+/// People · Nights · Gallery as the page's pinned section header. In their place on the page they
+/// have no ground of their own, so the sky runs behind them. Once they stick to the top they get a
+/// solid one, the page's color with its part of the sky: the nights scrolling up go under it, out
+/// of sight and out of reach of a tap. It covers the room above the tabs too, behind the slim card.
+///
+/// `tabPageGround` can't do this: on a main tab it draws nothing, as the page's sky is already
+/// there, and the nights showed through the tabs (InvitedFriendJourneyTests, ax-xl).
+struct ProfilePinnedTabs<Tabs: View>: View {
+    /// The slim card's height while it is over the page (`ProfileHeaderPin.tabClearance`).
+    let clearance: CGFloat
+    /// How tall all of this is, for where the page scrolls a night to (`profileScrollMargin`).
+    @Binding var height: CGFloat
+    @ViewBuilder let tabs: () -> Tabs
+
+    @State private var pinned = false
+
+    /// Only what matters of where this is, so scrolling doesn't redraw it.
+    private struct Place: Equatable {
+        let pinned: Bool
+        let height: CGFloat
+    }
+
+    private func place(_ g: GeometryProxy) -> Place {
+        let top = g.frame(in: .named(ProfileHeaderSpace.name)).minY
+        return Place(pinned: ProfileHeaderPin.isPinned(headerTop: Double(top)), height: g.size.height)
+    }
+
+    var body: some View {
+        tabs()
+            .padding(.top, 6 + clearance)
+            .background { if pinned { TabSkyGround(tab: .profile, edges: []) } }
+            .background {
+                GeometryReader { g in
+                    Color.clear.onChange(of: place(g), initial: true) { _, now in
+                        pinned = now.pinned
+                        height = now.height
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            // Pinned, the soft edges behind the words stop with the ground, not over the cards below.
+            .clipShape(Rectangle().inset(by: pinned ? 0 : -24))
+    }
+}
+
+// MARK: - Where the page scrolls to
+
+private struct ProfileScrollMarginKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    /// Room to keep over a night the page scrolls to (`ProfileHeaderPin.scrollMargin`).
+    var profileScrollMargin: CGFloat {
+        get { self[ProfileScrollMarginKey.self] }
+        set { self[ProfileScrollMarginKey.self] = newValue }
+    }
+}
+
+/// `id` on a clear view behind this one that reaches the same room higher, so the two of them land in
+/// the middle together. The layout doesn't change. (Padding this view and taking it back after the
+/// `id` doesn't work: the page scrolls to the view inside the padding.)
+private struct ProfileScrollAnchor: ViewModifier {
+    let id: ProfileScrollID
+    @Environment(\.profileScrollMargin) private var margin
+
+    func body(content: Content) -> some View {
+        content.background {
+            Color.clear
+                .id(id)
+                .padding(.top, -margin)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+extension View {
+    /// Something Profile scrolls to, which lands clear of the pinned tabs.
+    func profileScrollTarget(_ id: ProfileScrollID) -> some View { modifier(ProfileScrollAnchor(id: id)) }
+}
+
 // MARK: - Over the page
 
 /// On the profile's ScrollView: measures the page from its own space and draws the slim card over

@@ -355,19 +355,40 @@ final class ProfileModel: ObservableObject {
     }
 }
 
-/// The badges on your own Profile. Each load asks the server to recount (cheap and
-/// idempotent), then reads live progress. A failed read keeps what is already showing.
+/// The badges on your own Profile. Each load reads live progress; the first of a session, and the
+/// first after something that may earn one, asks the server to recount before it (`BadgeRecount`).
+/// A failed read keeps what is already showing.
 @MainActor
 final class ProfileBadgesModel: ObservableObject {
     /// Launch kinds with a tier, highest first. Empty hides the section.
     @Published private(set) var earned: [BadgeProgress] = []
 
+    /// The session's last recount, whichever Profile asked for it.
+    private static var lastRecount: BadgeRecount?
+
+    /// Logged out, or another account signed in: the next load recounts.
+    static func forgetSession() { lastRecount = nil }
+
+    /// Tests swap this, so a request another test left behind can't count as something you did.
+    var recountNow: () -> BadgeRecount = { SupabaseAPI.shared.badgeRecount() }
+
     func load() async {
         let api = SupabaseAPI.shared
         guard api.isLoggedIn else { return }
-        // A failed recount still leaves progress readable: it is computed live.
-        _ = try? await api.refreshMyBadges()
-        guard let rows = try? await api.fetchMyBadgeProgress() else { return }
+        let owner = api.userId
+        let recount = recountNow()
+        if Self.lastRecount?.stillDoes(for: recount) != true {
+            // Noted before the answer, so a second load right behind this one only reads.
+            Self.lastRecount = recount
+            do {
+                try await api.refreshMyBadges()
+            } catch {
+                // The next load tries again. Progress is still readable: it is computed live.
+                if Self.lastRecount == recount { Self.lastRecount = nil }
+            }
+        }
+        guard isStillSignedIn(as: owner), let rows = try? await api.fetchMyBadgeProgress(),
+              isStillSignedIn(as: owner) else { return }
         earned = BadgeShelf.earned(rows)
     }
 }

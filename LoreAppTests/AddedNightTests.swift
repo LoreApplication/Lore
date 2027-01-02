@@ -323,6 +323,7 @@ final class AddedNightTests: XCTestCase {
         let opened = await open(p, asked: { asked += 1 })
         XCTAssertTrue(opened)
         XCTAssertEqual(asked, 1, "it is the day's one prompt")
+        await Until.eventually { p.shown != nil }
         XCTAssertEqual(p.shown, AddedNightShots.demo)
         XCTAssertEqual(p.lastNightId, AddedNightShots.demo.nightId)
 
@@ -333,6 +334,7 @@ final class AddedNightTests: XCTestCase {
         XCTAssertNil(p.shown)
         let tapped = await open(p, evenIfSeen: true)
         XCTAssertTrue(tapped)
+        await Until.eventually { p.shown != nil }
         XCTAssertEqual(p.shown, AddedNightShots.demo)
     }
 

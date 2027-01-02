@@ -222,6 +222,17 @@ final class PushManager: NSObject, ObservableObject {
         }
     }
 
+    /// Tests only: the second register waiting for a late launch release, if any. A test that
+    /// expects it gone (log out cancelled it) awaits this instead of sleeping.
+    var secondRegisterForTesting: Task<Void, Never>? { secondRegister }
+
+    /// Tests only: wait until the second register (if one is waiting) and the upload in flight
+    /// have finished, so a test can assert "nothing more was sent" without a real-time sleep.
+    func settleForTesting() async {
+        await secondRegister?.value
+        await uploadTask?.value
+    }
+
     /// Tests only: forget a launch release in doubt and any second register waiting for it, and
     /// which token this launch already stored, so one test's uploads can't change another's.
     func resetForTesting() {
@@ -469,6 +480,7 @@ extension PushManager: UNUserNotificationCenterDelegate {
             completionHandler()
             return
         }
+        Self.tellTheBell(of: response.notification)
         let route = PushRoute(userInfo: response.notification.request.content.userInfo)
         Task { @MainActor in
             if let route { PushManager.shared.pendingRoute = route }
@@ -482,13 +494,32 @@ extension PushManager: UNUserNotificationCenterDelegate {
                                             willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         // A push from the server is today's one push: a photo nudge set for later today steps aside.
-        let id = notification.request.identifier
-        if id != EveningNudgeScheduler.identifier, !LastNightReminderScheduler.identifiers.contains(id),
-           id != OnThisDayScheduler.identifier {
+        if Self.isFromServer(notification.request.identifier) {
             EveningNudgeScheduler.anotherPushArrived(at: notification.date)
             OnThisDayScheduler.anotherPushArrived(at: notification.date)
         }
+        Self.tellTheBell(of: notification)
         completionHandler([.banner, .list, .sound])
+    }
+
+    /// Not one of the phone's own reminders.
+    nonisolated static func isFromServer(_ identifier: String) -> Bool {
+        identifier != EveningNudgeScheduler.identifier && identifier != OnThisDayScheduler.identifier
+            && !LastNightReminderScheduler.identifiers.contains(identifier)
+    }
+
+    /// Someone did something: the bell's dot looks now, however lately it was checked.
+    nonisolated private static func tellTheBell(of notification: UNNotification) {
+        guard isFromServer(notification.request.identifier), MainNav().hasActivity else { return }
+        let date = notification.date
+        Task { @MainActor in await ActivityModel.shared.pushArrived(at: date) }
+    }
+
+    /// Whether a push from the server came after `since` and is still in Notification Center. iOS
+    /// doesn't tell Lore about one that came while it was away and wasn't tapped.
+    nonisolated static func pushCame(since: Date) async -> Bool {
+        await UNUserNotificationCenter.current().deliveredNotifications()
+            .contains { isFromServer($0.request.identifier) && $0.date > since }
     }
 }
 

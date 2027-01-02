@@ -111,7 +111,7 @@ final class NightsAheadTests: XCTestCase {
     }
     /// Lets the lookups behind the card run until `done`.
     private func wait(until done: () -> Bool) async throws {
-        for _ in 0..<500 where !done() { try await Task.sleep(nanoseconds: 5_000_000) }
+        await Until.eventually(done)
         XCTAssertTrue(done())
     }
 
@@ -145,6 +145,8 @@ final class NightsAheadTests: XCTestCase {
         await m.scan()
         try await wait { maps.asked.contains(8) }
         let moving = Task { await m.skip() }
+        try await wait { m.phase == .working }
+        // And time for it to ask again, which it shouldn't.
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(m.phase, .working)
         XCTAssertEqual(maps.asked, [10, 8], "one at a time")

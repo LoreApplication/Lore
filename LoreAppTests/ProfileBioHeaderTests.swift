@@ -63,7 +63,8 @@ final class ProfileBioHeaderTests: XCTestCase {
         try ScreenElements.onScreen(LateBioHarness(box: box), height: 800) { root in
             XCTAssertNil(ScreenElements.elements(in: root).first { $0.accessibilityLabel == self.shortBio })
             box.bio = self.shortBio
-            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            Until.spin { ScreenElements.labels(ScreenElements.elements(in: root)).contains(self.shortBio) }
+            ScreenElements.waitUntilStill(root)
             let elements = ScreenElements.elements(in: root)
             try assertBioInsideCard(bio: shortBio, name: "Ben Wilson",
                                     buttons: ["Following", "Edit profile"], in: elements)
@@ -138,13 +139,8 @@ final class ProfileBioHeaderTests: XCTestCase {
     private func readFriendPage(bio: String?, height: CGFloat,
                                 _ body: ([NSObject]) throws -> Void) throws {
         try ScreenElements.onScreen(friendPage(bio: bio), height: height) { root in
-            var elements = ScreenElements.elements(in: root)
-            let deadline = Date().addingTimeInterval(3)
-            while elements.first(where: { $0.accessibilityLabel == "Sam Okafor" }) == nil, Date() < deadline {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-                elements = ScreenElements.elements(in: root)
-            }
-            try body(elements)
+            Until.spin { ScreenElements.labels(ScreenElements.elements(in: root)).contains("Sam Okafor") }
+            try body(ScreenElements.elements(in: root))
         }
     }
 

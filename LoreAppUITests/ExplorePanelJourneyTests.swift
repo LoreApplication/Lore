@@ -22,11 +22,15 @@ final class ExplorePanelJourneyTests: SimTestCase {
     }
 
     /// The handle's height on the screen once it has stopped moving.
-    private func restingHandle() -> CGFloat {
-        var last = handle.frame.midY
-        for _ in 0..<20 {
+    private func restingHandle() -> CGFloat { resting(handle) }
+
+    /// `element`'s height on the screen once it has stopped moving: in the same place on two looks.
+    @discardableResult
+    private func resting(_ element: XCUIElement) -> CGFloat {
+        var last = element.frame.midY
+        for _ in 0..<80 {
             Thread.sleep(forTimeInterval: 0.25)
-            let now = handle.frame.midY
+            let now = element.frame.midY
             if abs(now - last) < 0.5 { return now }
             last = now
         }
@@ -34,8 +38,7 @@ final class ExplorePanelJourneyTests: SimTestCase {
     }
 
     private func waitGone(_ element: XCUIElement, _ what: String) {
-        for _ in 0..<20 where element.exists { Thread.sleep(forTimeInterval: 0.25) }
-        XCTAssertFalse(element.exists, what)
+        XCTAssertTrue(element.waitForNonExistence(timeout: 20), what)
     }
 
     func testThePanelRaisesScrollsLowersAndItsCardsSwipe() {
@@ -55,8 +58,14 @@ final class ExplorePanelJourneyTests: SimTestCase {
             card.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
                 .press(forDuration: 0.05, thenDragTo: card.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
             log("swipe the cards")
-            Thread.sleep(forTimeInterval: 1)
-            XCTAssertTrue(!card.exists || card.frame.minX < before - 20, "the cards swiped")
+            // One look at a time: a card that goes between two fails the test.
+            func swiped() -> Bool {
+                guard card.exists, let now = try? card.snapshot() else { return true }
+                return now.frame.minX < before - 20
+            }
+            let giveUp = Date().addingTimeInterval(10)
+            while !swiped() && Date() < giveUp { Thread.sleep(forTimeInterval: 0.25) }
+            XCTAssertTrue(swiped(), "the cards swiped")
             XCTAssertEqual(restingHandle(), low, accuracy: 2, "and the panel stayed")
         }
 
@@ -107,7 +116,9 @@ final class ExplorePanelJourneyTests: SimTestCase {
         field.tap()
         let keyboard = app.keyboards.firstMatch
         guard keyboard.waitForExistence(timeout: 10) else { throw XCTSkip("this simulator has no on-screen keyboard") }
-        Thread.sleep(forTimeInterval: 1)
+        // All the way up: a nav bar that rides up does it with the keyboard.
+        resting(keyboard)
+        resting(tab)
         shot("explore-search-keyboard")
         XCTAssertEqual(tab.frame.midY, before, accuracy: 2, "the nav bar rode up with the keyboard")
         XCTAssertTrue(field.isHittable, "the search field is still there to type in")

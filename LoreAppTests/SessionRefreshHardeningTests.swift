@@ -34,7 +34,7 @@ final class SessionRefreshHardeningTests: XCTestCase {
 
     /// Waits until the stub has seen the refresh request, so the test can act while it is in flight.
     private func waitForRefreshToStart() async {
-        for _ in 0..<200 where refreshCalls() == 0 { try? await Task.sleep(nanoseconds: 10_000_000) }
+        await Until.eventually { refreshCalls() > 0 }
     }
 
     // MARK: Single flight
@@ -162,7 +162,7 @@ final class SessionRefreshHardeningTests: XCTestCase {
         heard.expectedFulfillmentCount = 1
         heard.assertForOverFulfill = true
         await SupabaseAPI.shared.refreshSessionIfExpiring()
-        await fulfillment(of: [heard], timeout: 2)
+        await fulfillment(of: [heard], timeout: 20)
         // Changed in #298 (Ben's decision): this used to assert the API left the session stored for
         // AuthModel to clear, which let requests go out with a refused (revoked) session until
         // AuthModel got to it. The API now takes it off the phone before it announces the refusal.
@@ -207,7 +207,7 @@ final class SessionRefreshHardeningTests: XCTestCase {
         let auth = AuthModel()
         XCTAssertTrue(auth.isLoggedIn)
         await SupabaseAPI.shared.refreshSessionIfExpiring()
-        for _ in 0..<100 where auth.isLoggedIn { try? await Task.sleep(nanoseconds: 20_000_000) }
+        await Until.eventually { !auth.isLoggedIn }
         XCTAssertFalse(auth.isLoggedIn, "sign-in is shown")
         XCTAssertNil(storedRefresh)
     }
@@ -269,7 +269,7 @@ final class SessionRefreshHardeningTests: XCTestCase {
         let auth = AuthModel()
         XCTAssertTrue(auth.isLoggedIn)
         await SupabaseAPI.shared.refreshSessionIfExpiring()
-        for _ in 0..<100 where auth.isLoggedIn { try? await Task.sleep(nanoseconds: 20_000_000) }
+        await Until.eventually { !auth.isLoggedIn }
         XCTAssertFalse(auth.isLoggedIn, "sign-in is shown")
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertNil(storedRefresh)

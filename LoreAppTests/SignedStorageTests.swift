@@ -287,8 +287,9 @@ final class SignedStorageTests: XCTestCase {
 
     @MainActor private final class LoadCounter { var loads = 0 }
 
-    /// Shows a view using `signedPhotoReload` with a very short interval, and counts its loads.
-    private func loadsWhileOpen(inFront: Bool) async throws -> Int {
+    /// Shows a view using `signedPhotoReload` with a very short interval, and counts its loads: until there have
+    /// been `expected`, and then for `after`, in which more may come.
+    private func loadsWhileOpen(inFront: Bool, expected: Int, after: Duration) async throws -> Int {
         let counter = LoadCounter()
         let view = Color.clear.signedPhotoReload(id: 0, every: 0.05, inFront: { inFront }) {
             counter.loads += 1
@@ -297,16 +298,17 @@ final class SignedStorageTests: XCTestCase {
         window.rootViewController = UIHostingController(rootView: view)
         window.isHidden = false
         defer { window.isHidden = true; window.rootViewController = nil }
-        try await Task.sleep(for: .milliseconds(600))
+        await Until.eventually { counter.loads >= expected }
+        try await Task.sleep(for: after)
         return counter.loads
     }
 
     /// A location visit can wake the app in the background. A reload there can be cut off, and it
     /// restarted the 20 minutes, so coming back to the app then skipped the reload it needed.
     func testLinksReloadOnTheTimerOnlyWhileTheAppIsInFront() async throws {
-        let front = try await loadsWhileOpen(inFront: true)
+        let front = try await loadsWhileOpen(inFront: true, expected: 2, after: .zero)
         XCTAssertGreaterThan(front, 1, "An open screen reloads on the timer.")
-        let background = try await loadsWhileOpen(inFront: false)
+        let background = try await loadsWhileOpen(inFront: false, expected: 1, after: .milliseconds(600))
         XCTAssertEqual(background, 1, "In the background only the first load runs.")
     }
 

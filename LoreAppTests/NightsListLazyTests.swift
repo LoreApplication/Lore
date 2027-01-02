@@ -106,16 +106,23 @@ final class NightsListLazyTests: XCTestCase {
         window.rootViewController = nil
     }
 
-    /// Scrolls the tallest scroll view to its end, a few times, so a lazy list builds as it goes.
-    private func scrollToEnd(_ host: UIHostingController<AnyView>) throws {
+    /// Scrolls the tallest scroll view to its end, a few times, so a lazy list builds as it goes, and on until
+    /// night `last` is built.
+    private func scrollToEnd(_ host: UIHostingController<AnyView>, last: Int) throws {
         func all(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(all) }
         let scroll = try XCTUnwrap(all(host.view).compactMap { $0 as? UIScrollView }
             .max { $0.contentSize.height < $1.contentSize.height })
-        for _ in 0..<12 {
+        @MainActor func scrollOn() {
             let bottom = max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
             scroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
             host.view.layoutIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        }
+        for _ in 0..<12 { scrollOn() }
+        Until.spin {
+            if titlesShown(labels(in: host.view)).contains(last) { return true }
+            scrollOn()
+            return false
         }
     }
 
@@ -138,7 +145,7 @@ final class NightsListLazyTests: XCTestCase {
         XCTAssertTrue(top.contains { $0.contains("Rank 2") }, "ranks as before: a trophy for #2 on the first card")
 
         // Scroll to the end: the last cards are built, with their ranks.
-        try scrollToEnd(host)
+        try scrollToEnd(host, last: 60)
         let end = labels(in: host.view)
         XCTAssertTrue(titlesShown(end).contains(60), "the last night is built once scrolled to: \(end.suffix(40))")
         XCTAssertTrue(end.contains { $0.contains("#60") }, "with its rank")
@@ -193,7 +200,7 @@ final class NightsListLazyTests: XCTestCase {
         XCTAssertTrue(top.contains { $0.hasPrefix("Number 2, \(Self.title(2))") },
                       "ranks as before: the first row reads #2 with its own night: \(top.prefix(10))")
 
-        try scrollToEnd(host)
+        try scrollToEnd(host, last: 60)
         let end = labels(in: host.view)
         XCTAssertTrue(titlesShown(end).contains(60), "the last night is built once scrolled to: \(end.suffix(10))")
         XCTAssertTrue(end.contains { $0.hasPrefix("Number 60, \(Self.title(60))") },

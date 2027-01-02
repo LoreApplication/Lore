@@ -926,7 +926,12 @@ struct ProfileV2OwnPage: View {
     @State private var scrollToTop = 0
     /// Height of the slim header card while it is over the page, so the tabs sit below it.
     @State private var pinClearance: CGFloat = 0
+    /// How tall the pinned tabs are, with that room over them.
+    @State private var tabsHeight: CGFloat = 0
+    /// The lazy page has built the Nights tab. Until then it can't scroll to a night on it.
+    @State private var nightsBuilt = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Your web has been a table or more on this phone, so Profile opens on People straight away.
     private static func hadPeopleKey(_ userId: String) -> String { "profileV2.hadTable.\(userId.lowercased())" }
@@ -962,6 +967,11 @@ struct ProfileV2OwnPage: View {
             .compactMap { model.db.evenings[$0] }
     }
 
+    /// Room over a night the page scrolls to, so it isn't behind the pinned tabs.
+    private var nightScrollMargin: CGFloat {
+        CGFloat(ProfileHeaderPin.scrollMargin(headerHeight: Double(tabsHeight), largeText: typeSize.isAccessibilitySize))
+    }
+
     /// The tier your people make, never below the highest you've seen (a fixture: as drawn).
     private var tier: WebTier {
         let computed = PeopleWeb.tier(people: people.sections.all, thresholds: tiers.thresholds)
@@ -993,6 +1003,10 @@ struct ProfileV2OwnPage: View {
                         // Your #1, Lately, the calendar, the next few, Hall of Fame (ProfileShelf.swift).
                         OwnNightsTab(model: model, photosByNight: photosByNight, coverControls: coverControls,
                                      social: social, isPreview: fixture != nil, visit: visit, landed: landedNight)
+                            .environment(\.profileScrollMargin, nightScrollMargin)
+                            .onAppear { nightsBuilt = true }
+                            .onDisappear { nightsBuilt = false }
+                            .id(ProfileScrollID.nights)
                         }
                     case .gallery:
                         let photos = profileGallery(timeline.map {
@@ -1014,8 +1028,10 @@ struct ProfileV2OwnPage: View {
                 } header: {
                     // The #1 and Lately are on Nights now: the header stays short, so the web fits on
                     // the first screen.
-                    ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true; landedNight = nil }))
-                        .padding(.top, 6 + pinClearance)
+                    ProfilePinnedTabs(clearance: pinClearance, height: $tabsHeight) {
+                        ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true; landedNight = nil }))
+                            .accessibilityIdentifier("profile.tabs")
+                    }
                 }
             }
             // How far you've scrolled, for the Orbit nav's fold (#370).
@@ -1027,6 +1043,12 @@ struct ProfileV2OwnPage: View {
         .modifier(ProfileHeaderPinOverlay(info: pinned, reduceMotion: reduceMotion, proxy: proxy,
                                           tabClearance: $pinClearance))
         .tabPageGround(Facelift.Colors.background)
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.scrollUnderProfileTabsNotification)) { _ in
+            // Nothing happens until the lazy page has built Lately: `ShotPage.scroll(toLazy:)` sees to that.
+            proxy.scrollTo(ProfileScrollID.lately, anchor: .top)
+        }
+        #endif
         // As Profile v1 does: the card of the night just logged comes into view (its row, your #1
         // or Lately has `ProfileScrollID.night`: `ProfileShelf.topRows`).
         .task(id: scrollToNight) {
@@ -1034,6 +1056,13 @@ struct ProfileV2OwnPage: View {
             // Let the Nights tab and the night reach the list first.
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
+            // At large text the tile over the nights is taller than the screen, so they may not be built
+            // yet, and the scroll below would do nothing: go to where they start first.
+            if !nightsBuilt {
+                proxy.scrollTo(ProfileScrollID.nights, anchor: .top)
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard !Task.isCancelled else { return }
+            }
             // Reduce Motion: straight to the night, no scroll animation.
             if reduceMotion {
                 proxy.scrollTo(ProfileScrollID.night(id), anchor: .center)

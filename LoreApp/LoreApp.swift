@@ -446,6 +446,8 @@ struct ScreenshotHarness: View {
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
     /// A friend's profile scrolls to "You & …" (`profile-friend-scrolled`).
     static let scrollFriendProfileNotification = Notification.Name("LoreShotScrollFriendProfile")
+    /// Your Profile scrolls its nights under the pinned tabs (`profile-v2-nights-pinned`).
+    static let scrollUnderProfileTabsNotification = Notification.Name("LoreShotScrollUnderProfileTabs")
     /// Your Profile treats it as a tap on your avatar (`profile-avatar-viewer`).
     static let tapOwnAvatarNotification = Notification.Name("LoreShotTapOwnAvatar")
     /// A friend's profile treats it as a tap on their avatar (`profile-avatar-viewer-friend`).
@@ -1405,6 +1407,36 @@ struct ShotPage: Equatable {
         guard let s = mainScrollView() else { return }
         let end = s.contentSize.height + s.adjustedContentInset.top + s.adjustedContentInset.bottom - s.bounds.height
         scroll(s, down: max(0, end - points))
+    }
+
+    /// Scrolls to something a lazy page may not have built yet. `jump` asks the page for it (a
+    /// `scrollTo`), which does nothing until it's built and never says so: when the page hasn't moved,
+    /// this goes down part of a screen, so more of it is built, and asks again. Once it has moved, it is
+    /// nudged away and asked once more, and it's there when it comes back to the same place.
+    @MainActor
+    static func scroll(toLazy jump: () -> Void) async {
+        func pause() async { try? await Task.sleep(nanoseconds: 250_000_000) }
+        var landed: CGFloat?
+        for _ in 0..<24 {
+            guard !Task.isCancelled else { return }
+            guard let s = mainScrollView() else { await pause(); continue }
+            func offset() -> CGFloat { s.contentOffset.y + s.adjustedContentInset.top }
+            let from = offset()
+            jump()
+            await pause()
+            let now = offset()
+            if abs(now - from) > 20 {
+                if let landed, abs(now - landed) <= 2 { return }
+                landed = now
+                scroll(s, down: max(0, now - 60))
+            } else {
+                landed = nil
+                let visible = s.bounds.height - s.adjustedContentInset.top - s.adjustedContentInset.bottom
+                scroll(s, down: from + max(100, visible * 0.6))
+            }
+            await pause()
+        }
+        jump()
     }
 
     @MainActor

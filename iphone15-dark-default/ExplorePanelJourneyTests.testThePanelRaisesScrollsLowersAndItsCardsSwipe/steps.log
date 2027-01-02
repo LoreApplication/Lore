@@ -1,0 +1,16 @@
+  477.3s start ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe cell=iphone15-dark-default
+  484.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+  492.0s tap tab explore
+  495.5s probe explore-low: 162 elements, snapshot 0.1 s
+  495.8s screenshot 01-explore-low
+  498.3s swipe the cards
+  502.8s raise the panel
+  504.5s probe explore-whole-screen: 453 elements, snapshot 0.3 s
+  504.7s screenshot 02-explore-whole-screen
+  506.7s scroll the list
+  510.7s pull the panel down
+  514.1s probe explore-low-again: 159 elements, snapshot 0.1 s
+  514.3s screenshot 03-explore-low-again
+  516.0s tap the handle
+  519.2s tap Map
+  523.3s app_errors reported by the app: 21

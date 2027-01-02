@@ -1,0 +1,30 @@
+ 3528.1s start SignUpChoicesTests.testSignUpEndsOnANight cell=se3-light-default
+ 3532.9s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 3539.9s tap field 
+ 3542.0s type "Casey"
+ 3544.6s tap Use email instead
+ 3547.5s tap field you@email.com
+ 3549.1s type "casey@fake.lore"
+ 3552.2s tap field Password
+ 3553.7s type "lorefake1"
+ 3555.2s tap Sign up
+ 3558.2s tap I'm 18 or older
+ 3559.9s tap Continue, then no to photos
+ 3564.3s probe last-night: 19 elements, snapshot 0.0 s
+ 3564.5s screenshot 01-last-night
+ 3565.9s tap Yes
+ 3568.7s tap field Search a place
+ 3570.8s type "Taco Spot"
+ 3573.5s tap add Taco Spot
+ 3575.5s probe one-place: 26 elements, snapshot 0.0 s
+ 3575.6s screenshot 02-one-place
+ 3577.0s tap Add a night
+ 3577.1s probe how-was-it: 26 elements, snapshot 0.0 s
+ 3577.3s screenshot 03-how-was-it
+ 3578.7s tap Loved it
+ 3579.8s probe their-card: 22 elements, snapshot 0.0 s
+ 3580.0s screenshot 04-their-card
+ 3582.4s tap Done
+ 3584.6s probe feed-with-the-night: 90 elements, snapshot 0.1 s
+ 3584.8s screenshot 05-feed-with-the-night
+ 3584.8s app_errors reported by the app: 15

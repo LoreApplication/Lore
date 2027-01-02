@@ -1,0 +1,43 @@
+ 3799.1s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-dark-ax-xl
+ 3811.1s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3817.8s probe feed: 86 elements, snapshot 0.5 s
+ 3818.1s screenshot 01-feed
+ 3829.4s tap React with a supernova on the top night
+ 3831.2s tap Supernova
+ 3851.0s scrolled the feed
+ 3851.3s probe feed-scrolled: 146 elements, snapshot 0.3 s
+ 3851.9s screenshot 02-feed-scrolled
+ 3855.7s tap tab profile
+ 3864.4s probe profile: 89 elements, snapshot 0.1 s
+ 3864.8s screenshot 03-profile
+ 3879.0s tap Profile's Nights tab
+ 3902.7s probe nights-list: 214 elements, snapshot 1.1 s
+ 3903.1s screenshot 04-nights-list
+ 3903.8s probe nights-list size: 214 elements, snapshot 0.8 s
+ 3916.8s tap Profile's Nights tab
+ 3930.7s dragged from 196 to 764: it was at -1296, and 176 to 774 shows
+ 3941.7s dragged from 196 to 764: it was at -738, and 176 to 774 shows
+ 3951.2s dragged from 196 to 764: it was at -180, and 176 to 774 shows
+ 3955.7s revealed "#1 all time, Dec 2026: Best night of the year" Button after 3 swipes
+ 3955.7s slow: 36.4 s scrolling to "#1 all time, Dec 2026: Best night of the year" Button
+ 3959.0s tap Best night of the year on the Nights tab
+ 3970.8s tap •••
+ 3980.1s tap Edit night on Best night of the year
+ 3988.9s tap field Type a name
+ 3996.1s type "Best night, edited"
+ 4012.0s revealed "Re-rank night" Button after 1 swipes
+ 4012.0s slow: 8.0 s scrolling to "Re-rank night" Button
+ 4013.3s tap Re-rank night
+ 4014.8s probe rerank: 31 elements, snapshot 0.2 s
+ 4015.2s screenshot 05-rerank
+ 4020.5s tap gut take rank.bucket.loved
+ 4026.0s tap compare rank.compare.new
+ 4031.2s tap compare rank.compare.new
+ 4038.3s tap compare rank.compare.new
+ 4043.9s tap compare rank.compare.new
+ 4049.6s tap compare rank.compare.new
+ 4050.3s ranking done after 6 answers
+ 4054.3s tap Save changes
+ 4057.4s probe nights-after-edit: 111 elements, snapshot 0.3 s
+ 4058.0s screenshot 06-nights-after-edit
+ 4058.1s app_errors reported by the app: 29

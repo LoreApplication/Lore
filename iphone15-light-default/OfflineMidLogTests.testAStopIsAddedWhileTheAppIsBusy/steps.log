@@ -1,0 +1,53 @@
+ 2499.4s start OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy cell=iphone15-light-default
+ 2511.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 0.06
+ 2520.4s tap Add a night
+ 2533.5s tap Add a place
+ 2538.0s tap field Search a place
+ 2540.8s type "Wine Bar"
+ 2546.3s tap add stop Wine Bar
+ 2554.2s tap Add a place
+ 2564.9s tap field Search a place
+ 2577.2s type "Slice Shop"
+ 2591.1s slow: 8.3 s found + for Slice Shop in the search box
+ 2598.1s tap add stop Slice Shop
+ 2615.6s slow: 17.5 s found stop Slice Shop on the night
+ 2615.6s both stops added with the app held for 0.06 s
+ 2639.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 0.4
+ 2658.8s tap Add a night
+ 2736.1s tap Add a place
+ 2746.0s slow: 9.9 s found field "log.stopSearch"
+ 2756.1s tap field Search a place
+ 2759.2s type "Wine Bar"
+ 2767.2s tap add stop Wine Bar
+ 2782.7s tap Add a place
+ 2801.5s slow: 18.9 s found field "log.stopSearch"
+ 2863.8s slow: 55.3 s found "log.stopSearch" TextField
+ 2875.4s tap field Search a place
+ 2882.8s type "Slice Shop"
+ 2888.4s tap add stop Slice Shop
+ 2889.6s both stops added with the app held for 0.4 s
+ 2902.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 1.5
+ 2913.2s tap Add a night
+ 2928.3s tap Add a place
+ 2938.4s tap field Search a place
+ 2941.0s type "Wine Bar"
+ 2947.5s tap add stop Wine Bar
+ 2956.0s tap Add a place
+ 2962.0s tap field Search a place
+ 2964.1s type "Slice Shop"
+ 2970.5s tap add stop Slice Shop
+ 2971.6s both stops added with the app held for 1.5 s
+ 2971.7s app_errors reported by the app: 48
+ 2971.7s hangs: 2027-01-02T08:05:59.000Z main thread blocked 6.2 s
+2027-01-02T08:06:29.812Z main thread blocked 11.6 s
+2027-01-02T08:07:34.283Z main thread blocked 14.8 s
+2027-01-02T08:07:51.422Z main thread blocked 30.1 s
+2027-01-02T08:08:22.635Z main thread blocked 8.7 s
+2027-01-02T08:08:47.803Z main thread blocked 6.0 s
+2027-01-02T08:09:36.453Z main thread blocked 6.2 s
+2027-01-02T08:09:43.772Z main thread blocked 7.7 s
+2027-01-02T08:09:52.630Z main thread blocked 6.1 s
+2027-01-02T08:09:59.925Z main thread blocked 5.8 s
+2027-01-02T08:10:14.230Z main thread blocked 36.4 s
+2027-01-02T08:10:55.232Z main thread blocked 5.5 s
+

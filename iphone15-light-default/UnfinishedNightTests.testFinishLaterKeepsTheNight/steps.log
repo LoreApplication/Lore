@@ -1,0 +1,24 @@
+ 4061.6s start UnfinishedNightTests.testFinishLaterKeepsTheNight cell=iphone15-light-default
+ 4070.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 4078.2s tap Add a night
+ 4086.0s tap Add a place
+ 4093.8s tap field Search a place
+ 4097.0s type "Corner Bar"
+ 4102.2s tap add stop Corner Bar
+ 4107.8s tap Next
+ 4111.4s tap Next
+ 4115.3s tap field Name the night
+ 4117.0s type "Half a night"
+ 4123.2s tap Back
+ 4128.2s tap Back
+ 4130.7s tap Close
+ 4132.0s probe finish-later: 21 elements, snapshot 0.1 s
+ 4132.4s screenshot 01-finish-later
+ 4135.1s tap Finish later
+ 4138.2s tap Add a night
+ 4145.2s tap Next
+ 4151.2s tap Back
+ 4156.0s tap Back
+ 4157.8s probe picked-up: 39 elements, snapshot 0.1 s
+ 4158.2s screenshot 02-picked-up
+ 4158.2s app_errors reported by the app: 16

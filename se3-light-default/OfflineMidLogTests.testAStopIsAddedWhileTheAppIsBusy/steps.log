@@ -1,0 +1,44 @@
+ 2413.7s start OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy cell=se3-light-default
+ 2423.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 0.06
+ 2431.1s tap Add a night
+ 2438.0s tap Add a place
+ 2441.9s tap field Search a place
+ 2444.1s type "Wine Bar"
+ 2448.6s tap add stop Wine Bar
+ 2456.3s tap Add a place
+ 2460.2s tap field Search a place
+ 2462.2s type "Slice Shop"
+ 2466.7s tap add stop Slice Shop
+ 2467.8s both stops added with the app held for 0.06 s
+ 2477.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 0.4
+ 2484.7s tap Add a night
+ 2496.6s tap Add a place
+ 2510.5s slow: 9.6 s found "log.stopSearch" TextField
+ 2511.8s tap field Search a place
+ 2519.1s type "Wine Bar"
+ 2529.2s tap add stop Wine Bar
+ 2569.0s slow: 20.9 s found Button (First Match)
+ 2586.6s tap Add a place
+ 2591.8s tap field Search a place
+ 2594.0s type "Slice Shop"
+ 2599.0s tap add stop Slice Shop
+ 2600.1s both stops added with the app held for 0.4 s
+ 2611.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 1.5
+ 2622.0s tap Add a night
+ 2632.2s tap Add a place
+ 2637.5s tap field Search a place
+ 2640.0s type "Wine Bar"
+ 2647.0s tap add stop Wine Bar
+ 2657.3s tap Add a place
+ 2667.5s tap field Search a place
+ 2670.8s type "Slice Shop"
+ 2678.9s tap add stop Slice Shop
+ 2680.3s both stops added with the app held for 1.5 s
+ 2680.3s app_errors reported by the app: 48
+ 2680.3s hangs: 2027-01-02T05:50:13.454Z main thread blocked 6.1 s
+2027-01-02T05:50:50.820Z main thread blocked 6.4 s
+2027-01-02T05:51:00.541Z main thread blocked 10.7 s
+2027-01-02T05:51:12.362Z main thread blocked 6.7 s
+2027-01-02T05:51:20.238Z main thread blocked 7.7 s
+2027-01-02T05:51:30.433Z main thread blocked 5.5 s
+

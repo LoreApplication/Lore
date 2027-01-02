@@ -1,0 +1,106 @@
+    0.9s start ChaosTests.testRandomWalk cell=chaos-303
+    1.0s chaos seed=303 minutes=10.0 scenario=empty
+   22.4s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   36.8s 1: swipe up
+   74.0s 2: tap 9 "Pasta and a play" id= @142,868
+   94.6s FAIL: HANG at step 3: UI answered in 1.1 s, then 11.9 s; watchdog: 2027-01-02T08:31:19.371Z main thread blocked 30.5 s; 2027-01-02T08:32:02.131Z main thread blocked 8.5 s
+   94.8s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  9 id= "Cover photo" @16,244
+  1 id= "Vertical scroll bar, 2 pages" @353,244
+  1 id= "Vertical scroll bar, 2 pages" @353,244
+  48 id= "Dec 31, 2026, Queens, NY, 22h" @24,546
+  48 id= "Pasta and a play" @24,568
+  48 id= "Sky over Night Market at 8:30 PM: no moon yet, Saturn." @24,610
+  1 id= "Their number 1" @24,623
+  48 id= "#1" @24,623
+  48 id= "of their nights" @24,662
+  9 id= "maya, maya" @146,628
+  1 id= "maya" @146,633
+  48 id= "M" @157,641
+  48 id= "maya" @190,641
+  9 id=night.try "Try this night" @16,716
+  48 id= "Try this night" @16,716
+  9 id=feed.react "React" @24,794
+  48 id= "React" @24,794
+  9 id= "Comments" @106,794
+  43 id=bubble.left "Comment Left" @108,806
+  48 id= "Comment" @140,809
+  9 id= "More options for @maya" @353,794
+  43 id=ellipsis "More" @353,794
+  1 id= "Leo: Supernova." @24,847
+  48 id= "Leo reacted" @24,847
+  9 id=night.replay "Replay the night" @342,886
+  48 id= "The stops" @24,1086
+  48 id= "2 stops" @323,1086
+  9 id= "Stop 1, Espresso Stand, 7 PM, the highlight" @34,1121
+  9 id= "Espresso Stand, 7 PM" @34,1121
+  48 id= "1" @34,1137
+  48 id= "Espresso Stand" @74,1140
+  43 id=star.fill "Favorite" @199,1144
+  48 id= "7 PM" @339,1143
+  9 id= "Stop 2, Night Market, 8:30 PM" @34,1179
+  9 id= "Night Market, 8:30 PM" @34,1179
+  48 id= "2" @34,1195
+  48 id= "Night Market" @74,1198
+  48 id= "8:30 PM" @317,1201
+  48 id= "Photos" @24,1267
+  48 id= "2" @370,1267
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  9 id=xmark "Close" @16,68
+  9 id=square.and.arrow.up "Share this night" @342,68
+  48 id= "Pasta and a play" @133,79
+   96.1s screenshot failure
+   96.2s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id= "Cover photo" @16,244
+  1 id= "Vertical scroll bar, 2 pages" @353,244
+  1 id= "Vertical scroll bar, 2 pages" @353,244
+  48 id= "Dec 31, 2026, Queens, NY, 22h" @24,546
+  48 id= "Pasta and a play" @24,568
+  48 id= "Sky over Night Market at 8:30 PM: no moon yet, Saturn." @24,610
+  1 id= "Their number 1" @24,623
+  48 id= "#1" @24,623
+  48 id= "of their nights" @24,662
+  9 id= "maya, maya" @146,628
+  1 id= "maya" @146,633
+  48 id= "M" @157,641
+  48 id= "maya" @190,641
+  9 id=night.try "Try this night" @16,716
+  48 id= "Try this night" @16,716
+  9 id=feed.react "React" @24,794
+  48 id= "React" @24,794
+  9 id= "Comments" @106,794
+  43 id=bubble.left "Comment Left" @108,806
+  48 id= "Comment" @140,809
+  9 id= "More options for @maya" @353,794
+  43 id=ellipsis "More" @353,794
+  1 id= "Leo: Supernova." @24,847
+  48 id= "Leo reacted" @24,847
+  9 id=night.replay "Replay the night" @342,886
+  48 id= "The stops" @24,1086
+  48 id= "2 stops" @323,1086
+  9 id= "Stop 1, Espresso Stand, 7 PM, the highlight" @34,1121
+  9 id= "Espresso Stand, 7 PM" @34,1121
+  48 id= "1" @34,1137
+  48 id= "Espresso Stand" @74,1140
+  43 id=star.fill "Favorite" @199,1144
+  48 id= "7 PM" @339,1143
+  9 id= "Stop 2, Night Market, 8:30 PM" @34,1179
+  9 id= "Night Market, 8:30 PM" @34,1179
+  48 id= "2" @34,1195
+  48 id= "Night Market" @74,1198
+  48 id= "8:30 PM" @317,1201
+  48 id= "Photos" @24,1267
+  48 id= "2" @370,1267
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  9 id=xmark "Close" @16,68
+  9 id=square.and.arrow.up "Share this night" @342,68
+  48 id= "Pasta and a play" @133,79
+   96.2s FAILED
+   96.2s app_errors reported by the app: 18
+   96.2s hangs: 2027-01-02T08:31:19.371Z main thread blocked 30.5 s
+2027-01-02T08:32:02.131Z main thread blocked 8.5 s
+

@@ -1,0 +1,50 @@
+ 2387.9s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=iphone15-dark-default
+ 2388.0s contacts, photos and location: not asked yet
+ 2395.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+ 2401.3s probe feed-location-denied: 124 elements, snapshot 0.7 s
+ 2401.5s screenshot 01-feed-location-denied
+ 2407.1s tap tab explore
+ 2411.3s tap Explore's search
+ 2423.1s slow: 9.4 s found Button (First Match)
+ 2425.4s tap contacts in Explore's search
+ 2433.0s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 2435.0s slow: 9.6 s found the contacts-off message
+ 2435.1s probe contacts-denied: 160 elements, snapshot 0.1 s
+ 2435.3s screenshot 02-contacts-denied
+ 2437.5s tap Cancel the search
+ 2440.4s tap Add a night
+ 2458.2s tap Add a place
+ 2463.8s slow: 5.6 s found field "log.stopSearch"
+ 2469.5s tap field Search a place
+ 2472.8s type "Taco Spot"
+ 2480.9s tap add stop Taco Spot
+ 2488.9s tap Next
+ 2502.9s tap Next
+ 2509.4s tap field Name the night
+ 2512.2s type "Denied night"
+ 2528.8s tap Back
+ 2541.5s tap Back
+ 2563.2s tap stop 1
+ 2571.5s tap photos for stop 1
+ 2587.5s picked photo 1
+ 2588.6s probe photo-picker: 108 elements, snapshot 0.6 s
+ 2588.8s screenshot 03-photo-picker
+ 2592.8s tap picker Done
+ 2598.9s tap Done on the stop's sheet
+ 2604.1s tap Next
+ 2608.2s tap Next
+ 2613.8s tap Rank it
+ 2620.3s tap gut take rank.bucket.loved
+ 2625.1s tap compare rank.compare.new
+ 2629.7s tap compare rank.compare.new
+ 2634.6s tap compare rank.compare.new
+ 2639.5s tap compare rank.compare.new
+ 2639.7s ranking done after 5 answers
+ 2641.1s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 2645.5s tap Done on the page after ranking
+ 2655.9s probe logged-with-permissions-denied: 245 elements, snapshot 0.1 s
+ 2656.1s screenshot 04-logged-with-permissions-denied
+ 2656.1s app_errors reported by the app: 26
+ 2656.1s hangs: 2027-01-02T09:16:55.639Z main thread blocked 7.5 s
+2027-01-02T09:19:05.212Z main thread blocked 11.9 s
+

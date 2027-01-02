@@ -1,0 +1,43 @@
+    1.2s start BackOutOfRankingTests.testBackOutOfRanking cell=se3-dark-default
+   36.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+   50.1s tap Add a night
+   63.1s tap Add a place
+   94.7s slow: 23.9 s found "log.stopSearch" TextField
+   97.2s tap field Search a place
+  100.7s type "Corner Bar"
+  116.8s tap add stop Corner Bar
+  129.1s tap Next
+  134.2s tap Next
+  140.3s tap field Name the night
+  142.8s type "Not ready yet"
+  154.2s tap Rank it
+  157.3s probe first-question: 39 elements, snapshot 0.2 s
+  241.2s screenshot failure
+  266.3s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=arrow.left "Back" @12,66
+  48 id= "gut take · 7 pm" @144,79
+  43 id= "The night so far: Corner Bar, 7:00 PM" @31,115
+  48 id= "7 PM" @132,115
+  43 id=moon "Do Not Disturb" @379,135
+  1 id= "Corner Bar · Drinks · Lower East Side, NY" @53,162
+  43 id=wineglass "wineglass" @53,162
+  48 id= "7 pm · bar · lower east side, ny" @81,448
+  9 id=rank.changePlace "Change place" @260,431
+  48 id= "How was Corner Bar?" @35,590
+  48 id= "quick gut take, then a few face-offs" @71,636
+  9 id=rank.bucket.loved "Loved it" @16,668
+  48 id= "Loved it" @16,668
+  9 id=rank.bucket.fine "Good" @142,668
+  48 id= "Good" @142,668
+  9 id=rank.bucket.meh "Meh" @269,668
+  48 id= "Meh" @269,668
+  1 id= "Vertical scroll bar, 1 page" @369,182
+  1 id= "Vertical scroll bar, 1 page" @369,182
+  266.3s FAILED
+  266.3s app_errors reported by the app: 16
+  266.3s hangs: 2027-01-02T03:22:46.477Z main thread blocked 11.2 s
+2027-01-02T03:24:14.904Z main thread blocked 12.5 s
+2027-01-02T03:24:36.102Z main thread blocked 38.7 s
+2027-01-02T03:25:15.921Z main thread blocked 39.5 s
+

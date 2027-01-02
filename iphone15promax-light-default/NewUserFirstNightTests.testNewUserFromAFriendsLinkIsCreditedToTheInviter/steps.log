@@ -1,0 +1,76 @@
+ 2093.5s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=iphone15promax-light-default
+ 2102.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 2114.7s open lore://invite/LOREFAKE
+ 2121.8s tap Log in, with an invite waiting
+ 2124.3s tap back to Sign up
+ 2127.1s tap field 
+ 2129.4s type "Riley"
+ 2130.7s probe sign-up-name-from-link: 97 elements, snapshot 0.1 s
+ 2131.0s screenshot 01-sign-up-name-from-link
+ 2132.5s tap Use email instead
+ 2135.4s tap field you@email.com
+ 2137.0s type "riley@fake.lore"
+ 2139.8s tap field Password
+ 2141.4s type "lorefake1"
+ 2141.5s probe sign-up-filled-from-link: 87 elements, snapshot 0.1 s
+ 2141.7s screenshot 02-sign-up-filled-from-link
+ 2143.2s tap Sign up
+ 2144.8s tap I'm 18 or older
+ 2147.3s probe onboarding-from-link: 19 elements, snapshot 0.2 s
+ 2147.6s screenshot 03-onboarding-from-link
+ 2153.8s tap a first-run step
+ 2160.9s tap a first-run step
+ 2168.5s tap a first-run step
+ 2176.9s tap Feed
+ 2180.0s tap +
+ 2193.7s slow: 13.7 s found the page to add a night
+ 2241.7s tap Add a place
+ 2251.7s tap field Search a place
+ 2258.7s type "Taco Spot"
+ 2272.1s tap add stop Taco Spot
+ 2304.7s tap Next
+ 2313.6s tap Next
+ 2318.5s tap field Name the night
+ 2321.1s type "First night out"
+ 2332.7s tap Back
+ 2337.8s tap Back
+ 2344.7s tap Add a place
+ 2350.0s slow: 5.3 s found field "log.stopSearch"
+ 2368.8s slow: 18.5 s found "log.stopSearch" TextField
+ 2382.1s tap field Search a place
+ 2385.4s type "Corner Bar"
+ 2402.3s slow: 13.5 s found Button (First Match)
+ 2443.5s tap add stop Corner Bar
+ 2445.6s probe first-night-filled-from-link: 48 elements, snapshot 0.1 s
+ 2446.0s screenshot 04-first-night-filled-from-link
+ 2457.5s tap Next
+ 2473.9s slow: 7.6 s found Find
+ 2477.8s tap Find
+ 2482.9s tap field Search people
+ 2484.8s type "maya"
+ 2486.2s probe who-was-there-search-from-link: 103 elements, snapshot 0.1 s
+ 2486.7s screenshot 05-who-was-there-search-from-link
+ 2489.3s tap Clear search
+ 2491.7s tap Cancel the search
+ 2499.5s tap Next
+ 2508.2s tap Rank it
+ 2515.7s tap gut take rank.bucket.loved
+ 2521.1s tap gut take rank.bucket.loved
+ 2521.4s ranking done after 2 answers
+ 2522.8s reveal: Your first night, Great night, It's in your lore now
+ 2523.3s probe reveal-from-link: 44 elements, snapshot 0.1 s
+ 2523.7s screenshot 06-reveal-from-link
+ 2528.2s tap Done on the page after ranking
+ 2538.3s probe nights-after-first-night-from-link: 155 elements, snapshot 0.2 s
+ 2538.6s screenshot 07-nights-after-first-night-from-link
+ 2538.7s app_errors reported by the app: 23
+ 2538.7s hangs: 2027-01-02T10:11:27.650Z main thread blocked 7.5 s
+2027-01-02T10:11:43.068Z main thread blocked 26.2 s
+2027-01-02T10:13:10.431Z main thread blocked 14.2 s
+2027-01-02T10:14:13.632Z main thread blocked 7.1 s
+2027-01-02T10:14:23.075Z main thread blocked 7.4 s
+2027-01-02T10:14:31.609Z main thread blocked 6.5 s
+2027-01-02T10:14:56.960Z main thread blocked 6.8 s
+2027-01-02T10:15:04.864Z main thread blocked 18.8 s
+2027-01-02T10:15:24.830Z main thread blocked 18.3 s
+

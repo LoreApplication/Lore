@@ -1,0 +1,16 @@
+  768.0s start ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe cell=se3-light-ax-xl
+  777.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  785.9s tap tab explore
+  789.8s probe explore-low: 122 elements, snapshot 0.1 s
+  790.0s screenshot 01-explore-low
+  793.4s swipe the cards
+  799.1s raise the panel
+  801.7s probe explore-whole-screen: 449 elements, snapshot 0.5 s
+  802.0s screenshot 02-explore-whole-screen
+  805.1s scroll the list
+  810.2s pull the panel down
+  815.2s probe explore-low-again: 126 elements, snapshot 0.1 s
+  815.5s screenshot 03-explore-low-again
+  817.6s tap the handle
+  821.2s tap Map
+  826.5s app_errors reported by the app: 21

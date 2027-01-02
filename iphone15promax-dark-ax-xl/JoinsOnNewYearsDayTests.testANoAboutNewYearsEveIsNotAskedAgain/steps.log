@@ -1,0 +1,27 @@
+ 1271.5s start JoinsOnNewYearsDayTests.testANoAboutNewYearsEveIsNotAskedAgain cell=iphone15promax-dark-ax-xl
+ 1271.6s contacts, photos and location: not asked yet
+ 1280.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2028-01-01T11:00:00
+ 1287.5s tap field 
+ 1290.6s type "Riley"
+ 1296.7s dragged from 580 to 196: it was at 715, and 60 to 605 shows
+ 1298.0s revealed "firstRun.email" Button after 1 swipes
+ 1298.8s tap Use email instead
+ 1302.1s tap field you@email.com
+ 1303.8s type "riley@fake.lore"
+ 1307.1s tap field Password
+ 1308.6s type "lorefake1"
+ 1313.0s dragged from 560 to 151: it was at 741, and 60 to 605 shows
+ 1314.9s revealed "Sign up" Button after 1 swipes
+ 1315.5s tap Sign up
+ 1318.5s tap I'm 18 or older
+ 1323.4s probe first-run: 19 elements, snapshot 0.3 s
+ 1323.8s screenshot 01-first-run
+ 1328.3s tap a first-run step
+ 1337.2s system alert "“Lore” would like full access to your Photo Library.": tapped Don’t Allow
+ 1343.2s tap a first-run step
+ 1349.5s tap a first-run step
+ 1355.6s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 1365.1s probe feed: 60 elements, snapshot 0.1 s
+ 1365.4s screenshot 02-feed
+ 1368.0s left Lore and came back
+ 1375.5s app_errors reported by the app: 14

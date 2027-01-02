@@ -1,0 +1,48 @@
+ 3317.5s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=iphone15promax-light-ax-xl
+ 3317.6s contacts, photos and location: not asked yet
+ 3326.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3329.9s probe feed-location-denied: 121 elements, snapshot 0.2 s
+ 3330.2s screenshot 01-feed-location-denied
+ 3332.2s tap tab explore
+ 3335.5s tap Explore's search
+ 3340.2s tap contacts in Explore's search
+ 3345.3s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 3346.5s slow: 6.3 s found the contacts-off message
+ 3346.5s probe contacts-denied: 142 elements, snapshot 0.1 s
+ 3346.7s screenshot 02-contacts-denied
+ 3348.3s tap Cancel the search
+ 3350.6s tap Add a night
+ 3358.9s tap Add a place
+ 3362.6s tap field Search a place
+ 3364.6s type "Taco Spot"
+ 3369.5s tap add stop Taco Spot
+ 3376.2s tap Next
+ 3381.0s tap Next
+ 3384.8s tap field Name the night
+ 3386.6s type "Denied night"
+ 3393.3s tap Back
+ 3397.9s tap Back
+ 3401.5s tap stop 1
+ 3406.9s revealed "photos.add" Button after 1 swipes
+ 3407.9s tap photos for stop 1
+ 3420.1s picked photo 1
+ 3421.6s probe photo-picker: 115 elements, snapshot 0.9 s
+ 3421.9s screenshot 03-photo-picker
+ 3426.6s tap picker Done
+ 3433.0s tap Done on the stop's sheet
+ 3439.1s tap Next
+ 3444.4s tap Next
+ 3450.9s tap Rank it
+ 3457.2s tap gut take rank.bucket.loved
+ 3461.9s tap compare rank.compare.new
+ 3466.6s tap compare rank.compare.new
+ 3471.4s tap compare rank.compare.new
+ 3476.5s tap compare rank.compare.new
+ 3476.8s ranking done after 5 answers
+ 3478.2s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 3487.6s revealed "reveal.done" Button after 2 swipes
+ 3487.6s slow: 6.6 s scrolling to "reveal.done" Button
+ 3489.7s tap Done on the page after ranking
+ 3501.8s probe logged-with-permissions-denied: 241 elements, snapshot 0.2 s
+ 3502.4s screenshot 04-logged-with-permissions-denied
+ 3502.5s app_errors reported by the app: 26

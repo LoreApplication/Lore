@@ -1,0 +1,35 @@
+ 2884.3s start OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy cell=se3-light-ax-xl
+ 2895.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeBusyTouch 0.06
+ 2904.1s tap Add a night
+ 2915.2s tap Add a place
+ 2919.8s tap field Search a place
+ 2922.2s type "Wine Bar"
+ 2927.1s tap add stop Wine Bar
+ 2935.0s tap Add a place
+ 2938.8s tap field Search a place
+ 2941.0s type "Slice Shop"
+ 2945.8s tap add stop Slice Shop
+ 2946.9s both stops added with the app held for 0.06 s
+ 2955.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeBusyTouch 0.4
+ 2964.1s tap Add a night
+ 2971.8s tap Add a place
+ 2976.5s tap field Search a place
+ 2978.6s type "Wine Bar"
+ 2984.6s tap add stop Wine Bar
+ 2992.1s tap Add a place
+ 2997.2s tap field Search a place
+ 2999.5s type "Slice Shop"
+ 3004.7s tap add stop Slice Shop
+ 3005.8s both stops added with the app held for 0.4 s
+ 3014.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeBusyTouch 1.5
+ 3023.3s tap Add a night
+ 3031.8s tap Add a place
+ 3038.1s tap field Search a place
+ 3040.1s type "Wine Bar"
+ 3046.4s tap add stop Wine Bar
+ 3055.6s tap Add a place
+ 3061.6s tap field Search a place
+ 3063.7s type "Slice Shop"
+ 3070.1s tap add stop Slice Shop
+ 3071.2s both stops added with the app held for 1.5 s
+ 3071.2s app_errors reported by the app: 48

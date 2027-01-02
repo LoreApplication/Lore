@@ -1,0 +1,48 @@
+ 3540.3s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=se3-dark-ax-xl
+ 3540.4s contacts, photos and location: not asked yet
+ 3552.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3556.0s probe feed-location-denied: 91 elements, snapshot 0.1 s
+ 3556.3s screenshot 01-feed-location-denied
+ 3558.9s tap tab explore
+ 3563.9s tap Explore's search
+ 3568.8s tap contacts in Explore's search
+ 3574.3s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 3575.5s slow: 6.7 s found the contacts-off message
+ 3575.6s probe contacts-denied: 146 elements, snapshot 0.1 s
+ 3575.8s screenshot 02-contacts-denied
+ 3577.4s tap Cancel the search
+ 3580.1s tap Add a night
+ 3589.4s tap Add a place
+ 3594.7s tap field Search a place
+ 3597.2s type "Taco Spot"
+ 3604.2s tap add stop Taco Spot
+ 3613.8s tap Next
+ 3622.0s tap Next
+ 3626.8s tap field Name the night
+ 3628.8s type "Denied night"
+ 3638.2s tap Back
+ 3644.4s tap Back
+ 3649.1s tap stop 1
+ 3656.8s revealed "photos.add" Button after 1 swipes
+ 3657.7s tap photos for stop 1
+ 3677.2s picked photo 1
+ 3678.9s probe photo-picker: 112 elements, snapshot 1.1 s
+ 3679.4s screenshot 03-photo-picker
+ 3685.9s tap picker Done
+ 3695.9s tap Done on the stop's sheet
+ 3705.3s tap Next
+ 3712.6s tap Next
+ 3723.2s tap Rank it
+ 3732.6s tap gut take rank.bucket.loved
+ 3740.5s tap compare rank.compare.new
+ 3749.2s tap compare rank.compare.new
+ 3756.2s tap compare rank.compare.new
+ 3763.4s tap compare rank.compare.new
+ 3763.8s ranking done after 5 answers
+ 3765.6s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 3776.4s revealed "reveal.done" Button after 2 swipes
+ 3776.4s slow: 7.7 s scrolling to "reveal.done" Button
+ 3779.5s tap Done on the page after ranking
+ 3795.6s probe logged-with-permissions-denied: 241 elements, snapshot 0.3 s
+ 3796.3s screenshot 04-logged-with-permissions-denied
+ 3796.4s app_errors reported by the app: 26

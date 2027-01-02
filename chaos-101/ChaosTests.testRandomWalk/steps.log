@@ -1,0 +1,100 @@
+    1.3s start ChaosTests.testRandomWalk cell=chaos-101
+    1.3s chaos seed=101 minutes=10.0 scenario=power
+   24.8s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   39.0s 1: swipe up
+   46.5s 2: swipe down
+   53.0s 3: tap 43 "" id= @201,295
+   58.7s 4: back (Close/Cancel/Done)
+   65.0s 5: tap 9 "Comments" id= @147,778
+   74.7s 6: tap 9 "West Village. Shows its nights." id= @72,276
+   81.0s 7: tap 9 "Nights from" id=explore.time @337,93
+   88.0s 8: back (swipe down)
+   94.2s 9: tap 9 "West Village. Shows its nights." id= @165,257
+  101.0s 10: tap 9 "See the full night" id=explore.night.whole @201,576
+  107.5s 11: swipe left
+  115.1s 12: back (Close/Cancel/Done)
+  122.8s 13: tap 9 "Activity" id= @364,95
+  130.5s 14: swipe up
+  137.0s 15: tap 9 "See the full night" id=explore.night.whole @201,576
+  144.1s 16: swipe up
+  150.8s 17: tap 43 "More" id=ellipsis @375,397
+  160.0s 18: tap 43 "Share" id=square.and.arrow.up @184,405
+  166.0s 19: swipe up
+  172.0s 20: tap 43 "photo.on.rectangle" id=photo.on.rectangle @32,725
+  191.6s 21: tap 43 "Photo, August 08, 2012, 9:29 PM" id=PXGGridLayout-Info @335,513
+  198.3s 22: tap 9 "Close" id=sharecard.close @34,106
+  204.7s 23: back (Close/Cancel/Done)
+  212.7s 24: tap 9 "K, Kai · Dec 24, 2026" id= @221,447
+  219.1s 25: tap 9 "Nights" id= @156,487
+  225.5s 26: tap 9 "People" id= @59,487
+  242.6s 27: tap 9 "Nights" id= @156,487
+  251.3s STALL at step 28 (recovered): UI answered in 0.5 s, then 0.3 s; watchdog: 2027-01-02T03:58:29.041Z main thread blocked 6.5 s; after: tap "Nights" id=
+  256.2s 28: back (Done)
+  265.2s 29: tap 9 "K, Kai · Dec 24, 2026" id= @221,447
+  274.1s 30: tap 9 "Following" id= @324,323
+  280.7s 31: swipe down
+  287.0s 32: tap 9 "Unfollow" id= @201,758
+  295.3s 33: tap 9 "More options for @kai" id= @352,100
+  302.1s 34: swipe up
+  309.3s 35: tap 9 "More options for @kai" id= @352,100
+  321.2s 36: tap 43 "block" id=hand.raised @184,148
+  328.3s 37: tap 9 "Block" id= @272,284
+  334.4s 38: swipe down
+  341.2s 39: swipe up
+  348.3s 40: swipe down (dismiss)
+  353.9s 41: back (swipe down)
+  360.7s 42: tap 9 "West Village. Shows its nights." id= @85,596
+  366.5s 43: tap 9 "Show more" id=explore.handle @201,333
+  372.1s 44: tap 9 "Explore" id=tab.explore @120,770
+  378.3s 45: back (swipe down)
+  385.4s 46: tap 9 "Add a night" id=tab.add @201,795
+  391.4s 47: tap 43 "Search" id=magnifyingglass @44,404
+  398.9s 48: tap 9 "Dictate" id=dictation @359,839
+  400.8s system alert "Enable Dictation?": tapped Not Now
+  403.5s 49: swipe up
+  409.3s 50: swipe up
+  415.4s 51: back (swipe down)
+  421.7s 52: swipe down
+  427.3s 53: swipe down (dismiss)
+  432.5s 54: tap 9 "Add a place" id=log.addAStop @201,404
+  438.1s 55: type "rooftop"
+  444.0s 56: tap 9 "Dictate" id=dictation @359,839
+  446.2s system alert "Enable Dictation?": tapped Not Now
+  448.7s 57: tap 9 "Dictate" id=dictation @359,839
+  450.2s system alert "Enable Dictation?": tapped Not Now
+  452.0s 58: type "tacos"
+  457.7s 59: back (swipe down)
+  463.6s 60: tap 9 "Sheet Grabber" id= @201,79
+  469.2s 61: tap 9 "Add rooftoptacos as someone's place" id= @79,243
+  475.2s 62: tap 9 "Next" id=log.next @201,804
+  480.6s 63: back (Close/Cancel/Done)
+  486.3s 64: tap 9 "Add a place" id=log.addAStop @201,463
+  492.4s 65: tap 9 "Sheet Grabber" id= @201,79
+  498.4s 66: swipe left
+  504.3s 67: tap 9 "Add someone's place, like a friend's apartment" id= @79,243
+  510.1s 68: swipe up
+  515.9s 69: tap 9 "Stop 2: Someone's place, 8:30 PM. Change" id= @178,464
+  523.2s 70: tap 9 "Sheet Grabber" id= @201,427
+  528.8s 71: back (swipe down)
+  534.8s 72: tap 9 "Done with this stop" id=stop.done @357,449
+  540.5s 73: back (Close/Cancel/Done)
+  547.4s 74: tap 9 "Finish later" id= @201,529
+  553.4s 75: swipe left
+  559.2s 76: tap 9 "Feed" id=tab.feed @44,782
+  564.9s 77: tap 9 "Explore" id=tab.explore @120,770
+  573.6s 78: tap 9 "Pasta and a play, Maya, Last night, Wine Bar then Comedy Cave then Slice Shop, Score 7.1" id=explore.card.0 @152,636
+  580.8s 79: tap 9 "Profile" id=tab.profile @357,782
+  586.8s 80: back (swipe down)
+  593.4s 81: swipe up
+  599.7s 82: swipe down
+  606.6s 83: tap 9 "Share profile" id=square.and.arrow.up @302,103
+  613.5s 84: close iOS share sheet
+  619.2s 85: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  624.5s 86: tap 9 "Gallery" id= @256,633
+  630.2s 87: swipe down
+  634.5s chaos finished: 87 steps, no crash, hang or blank screen
+  634.6s probe chaos-end: 137 elements, snapshot 0.1 s
+  635.0s screenshot 01-chaos-end
+  635.0s app_errors reported by the app: 51
+  635.0s hangs: 2027-01-02T03:58:29.041Z main thread blocked 6.5 s
+

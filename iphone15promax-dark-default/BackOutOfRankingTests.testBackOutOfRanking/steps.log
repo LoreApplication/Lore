@@ -1,0 +1,38 @@
+    5.6s start BackOutOfRankingTests.testBackOutOfRanking cell=iphone15promax-dark-default
+   54.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+   66.2s tap Add a night
+   75.0s tap Add a place
+   90.8s slow: 6.3 s found "log.stopSearch" TextField
+   93.6s tap field Search a place
+   99.7s type "Corner Bar"
+  107.3s tap add stop Corner Bar
+  115.9s tap Next
+  122.7s tap Next
+  126.9s tap field Name the night
+  129.1s type "Not ready yet"
+  136.5s tap Rank it
+  139.9s probe first-question: 39 elements, snapshot 0.3 s
+  141.1s screenshot 01-first-question
+  143.1s tap Back
+  148.6s tap Back
+  152.9s tap Back
+  161.3s tap Add a place
+  167.0s tap field Search a place
+  169.7s type "Jazz Cellar"
+  175.2s tap add stop Jazz Cellar
+  182.8s tap Next
+  187.8s tap Next
+  195.8s tap Rank it
+  202.6s tap gut take rank.bucket.loved
+  209.1s tap gut take rank.bucket.loved
+  214.1s tap compare rank.compare.new
+  218.9s tap compare rank.compare.new
+  223.5s tap compare rank.compare.new
+  228.9s tap compare rank.compare.new
+  235.1s tap compare rank.compare.new
+  235.8s ranking done after 7 answers
+  237.0s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+  241.9s tap Done on the page after ranking
+  257.0s app_errors reported by the app: 21
+  257.0s hangs: 2027-01-02T10:56:15.021Z main thread blocked 6.2 s
+

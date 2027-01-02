@@ -1,0 +1,35 @@
+ 3008.0s start OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy cell=se3-dark-default
+ 3024.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -LoreFakeBusyTouch 0.06
+ 3037.6s tap Add a night
+ 3053.0s tap Add a place
+ 3058.7s tap field Search a place
+ 3064.0s type "Wine Bar"
+ 3071.2s tap add stop Wine Bar
+ 3080.7s tap Add a place
+ 3085.1s tap field Search a place
+ 3087.5s type "Slice Shop"
+ 3094.1s tap add stop Slice Shop
+ 3095.4s both stops added with the app held for 0.06 s
+ 3107.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -LoreFakeBusyTouch 0.4
+ 3117.2s tap Add a night
+ 3130.4s tap Add a place
+ 3135.8s tap field Search a place
+ 3138.5s type "Wine Bar"
+ 3145.9s tap add stop Wine Bar
+ 3156.7s tap Add a place
+ 3163.3s tap field Search a place
+ 3165.9s type "Slice Shop"
+ 3172.6s tap add stop Slice Shop
+ 3173.9s both stops added with the app held for 0.4 s
+ 3184.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -LoreFakeBusyTouch 1.5
+ 3194.2s tap Add a night
+ 3203.5s tap Add a place
+ 3209.8s tap field Search a place
+ 3213.4s type "Wine Bar"
+ 3221.0s tap add stop Wine Bar
+ 3231.0s tap Add a place
+ 3238.5s tap field Search a place
+ 3241.2s type "Slice Shop"
+ 3249.0s tap add stop Slice Shop
+ 3250.4s both stops added with the app held for 1.5 s
+ 3250.4s app_errors reported by the app: 48

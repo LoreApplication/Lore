@@ -1,0 +1,84 @@
+    5.7s start ChaosTests.testRandomWalk cell=chaos-202
+    5.7s chaos seed=202 minutes=10.0 scenario=private
+   40.1s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   61.2s 1: tap 43 "" id= @201,669
+   72.3s 2: swipe up
+  138.6s 3: tap 43 "Comment Left" id=bubble.left @119,169
+  147.9s STALL at step 4 (recovered): UI answered in 1.6 s, then 0.2 s; watchdog: 2027-01-02T06:11:08.536Z main thread blocked 65.1 s; after: tap "Comment Left" id=bubble.left
+  157.0s 4: back (Close/Cancel/Done)
+  172.9s 5: tap 9 "Stop 3, Disco Basement, 10 PM, the highlight" id= @201,619
+  178.7s 6: tap 9 "Stop 1, Dumpling House, 7 PM" id= @201,503
+  186.5s 7: swipe down (dismiss)
+  192.8s 8: tap 9 "Close" id=xmark @38,90
+  200.7s 9: tap 9 "Explore" id=tab.explore @120,770
+  208.1s 10: tap 9 "East Village. Shows its nights." id= @222,357
+  219.9s 11: tap 43 "Search" id=magnifyingglass @42,93
+  226.5s 12: swipe up
+  235.4s 13: tap 9 "Dictate" id=dictation @359,839
+  237.1s system alert "Enable Dictation?": tapped Not Now
+  240.3s 14: tap 43 "Search" id=magnifyingglass @40,94
+  246.2s 15: swipe down
+  251.9s 16: type "late night"
+  257.9s 17: swipe up
+  263.5s 18: type "the best"
+  268.7s 19: type "the best"
+  275.0s 20: tap 9 "All time" id= @337,93
+  285.0s 21: tap 9 "Profile" id=tab.profile @357,782
+  291.3s 22: swipe up
+  297.5s 23: tap 43 "trophy" id=trophy @48,148
+  304.3s 24: tap 9 "Nights logged" id= @70,172
+  313.1s 25: tap 9 "Done" id= @349,100
+  321.3s 26: swipe up
+  330.3s 27: tap 9 "Robin Hale, 8 nights · 4 weeks in a row" id=profile.header.pinned @201,100
+  337.2s 28: tap 9 "Sam, not on Lore yet, invite" id= @250,850
+  344.9s 29: back (Close/Cancel/Done)
+  352.4s 30: tap 9 "Edit profile" id= @168,301
+  360.4s 31: swipe up
+  368.3s 32: swipe down
+  375.3s 33: tap 9 "Sorbet" id= @103,530
+  382.1s 34: tap 9 "Dive bars" id= @160,873
+  389.5s 35: tap 9 "Dusk" id= @45,530
+  396.4s 36: swipe up
+  403.9s 37: swipe up
+  412.0s 38: tap 9 "Tasting menus" id= @72,603
+  420.5s 39: swipe down
+  429.8s 40: back (Cancel)
+  437.4s 41: swipe up
+  444.7s 42: swipe down
+  451.5s 43: swipe down
+  457.4s 44: tap 9 "Gallery" id= @256,542
+  463.4s 45: swipe down (dismiss)
+  469.6s 46: swipe up
+  475.2s 47: swipe up
+  481.2s 48: swipe down (dismiss)
+  487.4s 49: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  493.1s 50: swipe down (dismiss)
+  498.4s 51: tap 9 "People" id= @59,542
+  505.0s 52: tap 9 "Nights" id= @156,542
+  515.0s 53: tap 43 "" id= @201,773
+  522.2s 54: swipe down
+  528.5s 55: tap 9 "Add Jazz Cellar, live music · 3 nights" id= @69,634
+  535.1s 56: tap 9 "Add a place" id=log.addAStop @201,488
+  541.5s 57: swipe left
+  548.5s 58: tap 9 "Dictate" id=dictation @359,839
+  550.2s system alert "Enable Dictation?": tapped Not Now
+  554.3s 59: tap 9 "Dictate" id=dictation @359,839
+  556.0s system alert "Enable Dictation?": tapped Not Now
+  559.7s 60: type "late night"
+  566.0s 61: type "tacos"
+  576.0s 62: hide keyboard
+  583.3s 63: tap 9 "Remove late nighttacos" id=xmark @362,489
+  591.3s 64: tap 9 "Stop 1: Jazz Cellar, 7:00 PM. Change" id= @178,427
+  599.5s 65: tap 9 "Jazz Cellar time" id= @220,687
+  607.3s 66: tap 9 "Sheet Grabber" id= @201,427
+  615.0s 67: tap 9 "Add photos" id=photos.add @99,468
+  638.3s 68: tap 9 "Close" id= @365,203
+  654.9s STALL at step 69 (recovered): UI answered in 2.0 s, then 1.3 s; watchdog: 2027-01-02T06:20:12.608Z main thread blocked 6.3 s; after: tap "Close" id=
+  659.2s 69: swipe left
+  666.1s chaos finished: 69 steps, no crash, hang or blank screen
+  667.2s probe chaos-end: 99 elements, snapshot 1.1 s
+  668.1s screenshot 01-chaos-end
+  668.1s app_errors reported by the app: 33
+  668.1s hangs: 2027-01-02T06:11:08.536Z main thread blocked 65.1 s
+2027-01-02T06:20:12.608Z main thread blocked 6.3 s
+

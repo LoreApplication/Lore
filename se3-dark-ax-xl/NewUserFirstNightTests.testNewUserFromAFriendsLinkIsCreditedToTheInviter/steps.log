@@ -1,0 +1,75 @@
+ 2347.4s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=se3-dark-ax-xl
+ 2358.0s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2370.6s open lore://invite/LOREFAKE
+ 2378.6s tap Log in, with an invite waiting
+ 2381.5s tap back to Sign up
+ 2384.7s tap field 
+ 2387.5s type "Riley"
+ 2388.8s probe sign-up-name-from-link: 97 elements, snapshot 0.1 s
+ 2389.1s screenshot 01-sign-up-name-from-link
+ 2392.6s dragged from 320 to 70: it was at 753, and 60 to 533 shows
+ 2394.0s revealed "firstRun.email" Button after 1 swipes
+ 2394.6s tap Use email instead
+ 2397.9s tap field you@email.com
+ 2399.7s type "riley@fake.lore"
+ 2405.0s dragged from 420 to 112: it was at 604, and 60 to 533 shows
+ 2406.4s revealed "Password" SecureTextField after 1 swipes
+ 2407.1s tap field Password
+ 2408.7s type "lorefake1"
+ 2408.9s probe sign-up-filled-from-link: 102 elements, snapshot 0.1 s
+ 2409.1s screenshot 02-sign-up-filled-from-link
+ 2410.8s tap Sign up
+ 2412.4s tap I'm 18 or older
+ 2415.7s probe onboarding-from-link: 19 elements, snapshot 0.1 s
+ 2416.0s screenshot 03-onboarding-from-link
+ 2425.5s revealed "start.findNight" Button after 1 swipes
+ 2426.4s tap a first-run step
+ 2434.0s tap a first-run step
+ 2442.5s tap a first-run step
+ 2449.9s tap Feed
+ 2453.0s tap +
+ 2467.1s revealed "log.addAStop" Button after 1 swipes
+ 2467.9s tap Add a place
+ 2473.5s tap field Search a place
+ 2476.0s type "Taco Spot"
+ 2481.4s tap add stop Taco Spot
+ 2488.0s tap Next
+ 2493.4s tap Next
+ 2497.3s tap field Name the night
+ 2499.3s type "First night out"
+ 2509.1s tap Back
+ 2513.7s tap Back
+ 2520.1s revealed "log.addAStop" Button after 1 swipes
+ 2521.7s tap Add a place
+ 2528.5s tap field Search a place
+ 2531.9s type "Corner Bar"
+ 2537.8s tap add stop Corner Bar
+ 2539.1s probe first-night-filled-from-link: 49 elements, snapshot 0.1 s
+ 2539.3s screenshot 04-first-night-filled-from-link
+ 2546.5s revealed "log.next" Button after 1 swipes
+ 2549.2s tap Next
+ 2553.7s tap Find
+ 2558.6s tap field Search people
+ 2560.4s type "maya"
+ 2561.9s probe who-was-there-search-from-link: 105 elements, snapshot 0.1 s
+ 2562.2s screenshot 05-who-was-there-search-from-link
+ 2564.4s tap Clear search
+ 2569.6s dragged from 500 to 70: it was at 765, and 60 to 533 shows
+ 2571.1s revealed "Cancel" Button after 1 swipes
+ 2571.1s slow: 5.1 s scrolling to "Cancel" Button
+ 2571.7s tap Cancel the search
+ 2575.5s screenshot failure
+ 2575.6s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=chevron.left "Back" @12,66
+  48 id= "Add a night, 2 of 3" @151,70
+  9 id=xmark "Close" @346,66
+  48 id= "Who was there?" @16,114
+  9 id=who.search "Search for someone" @16,286
+  43 id=magnifyingglass "Search" @91,318
+  48 id= "Find" @74,387
+  9 id=log.next "Just me" @16,467
+  1 id= "Vertical scroll bar, 1 page" @368,100
+  1 id= "Vertical scroll bar, 1 page" @368,100
+ 2575.6s FAILED
+ 2575.6s app_errors reported by the app: 17

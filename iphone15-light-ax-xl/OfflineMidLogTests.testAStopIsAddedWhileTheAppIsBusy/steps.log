@@ -1,0 +1,44 @@
+ 2828.8s start OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy cell=iphone15-light-ax-xl
+ 2841.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeBusyTouch 0.06
+ 2850.0s tap Add a night
+ 2860.1s tap Add a place
+ 2865.0s tap field Search a place
+ 2867.7s type "Wine Bar"
+ 2879.2s slow: 8.2 s found Button (First Match)
+ 2881.2s tap add stop Wine Bar
+ 2906.6s slow: 8.2 s found Add a place
+ 2908.9s tap Add a place
+ 2952.7s slow: 43.8 s found field "log.stopSearch"
+ 2965.0s slow: 12.0 s found "log.stopSearch" TextField
+ 2975.8s tap field Search a place
+ 2981.2s type "Slice Shop"
+ 2989.6s tap add stop Slice Shop
+ 2990.8s both stops added with the app held for 0.06 s
+ 3000.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeBusyTouch 0.4
+ 3010.3s tap Add a night
+ 3023.0s tap Add a place
+ 3027.8s tap field Search a place
+ 3030.2s type "Wine Bar"
+ 3036.4s tap add stop Wine Bar
+ 3045.1s tap Add a place
+ 3050.4s tap field Search a place
+ 3052.6s type "Slice Shop"
+ 3058.0s tap add stop Slice Shop
+ 3059.2s both stops added with the app held for 0.4 s
+ 3068.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeBusyTouch 1.5
+ 3078.3s tap Add a night
+ 3090.6s tap Add a place
+ 3097.4s tap field Search a place
+ 3100.7s type "Wine Bar"
+ 3107.0s tap add stop Wine Bar
+ 3115.5s tap Add a place
+ 3120.9s tap field Search a place
+ 3122.7s type "Slice Shop"
+ 3128.8s tap add stop Slice Shop
+ 3129.9s both stops added with the app held for 1.5 s
+ 3129.9s app_errors reported by the app: 48
+ 3129.9s hangs: 2027-01-02T08:20:35.678Z main thread blocked 6.7 s
+2027-01-02T08:20:48.273Z main thread blocked 9.5 s
+2027-01-02T08:21:14.508Z main thread blocked 21.8 s
+2027-01-02T08:21:38.559Z main thread blocked 17.0 s
+

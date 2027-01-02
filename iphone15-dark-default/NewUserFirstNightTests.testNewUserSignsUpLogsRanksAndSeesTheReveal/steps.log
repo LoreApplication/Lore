@@ -1,0 +1,58 @@
+ 1736.7s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15-dark-default
+ 1741.7s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+ 1752.0s tap field 
+ 1754.0s type "Casey"
+ 1755.1s probe sign-up-name: 97 elements, snapshot 0.1 s
+ 1755.3s screenshot 01-sign-up-name
+ 1756.8s tap Use email instead
+ 1759.7s tap field you@email.com
+ 1761.2s type "casey@fake.lore"
+ 1764.4s tap field Password
+ 1765.9s type "lorefake1"
+ 1765.9s probe sign-up-filled: 87 elements, snapshot 0.0 s
+ 1766.1s screenshot 02-sign-up-filled
+ 1767.6s tap Sign up
+ 1770.4s tap I'm 18 or older
+ 1771.5s probe onboarding: 19 elements, snapshot 0.1 s
+ 1771.7s screenshot 03-onboarding
+ 1777.6s tap a first-run step
+ 1784.0s tap a first-run step
+ 1790.9s tap a first-run step
+ 1797.2s tap Feed
+ 1799.1s tap +
+ 1807.0s tap Add a place
+ 1810.2s tap field Search a place
+ 1812.5s type "Taco Spot"
+ 1816.7s tap add stop Taco Spot
+ 1821.3s tap Next
+ 1824.5s tap Next
+ 1827.8s tap field Name the night
+ 1829.5s type "First night out"
+ 1837.0s tap Back
+ 1840.2s tap Back
+ 1843.7s tap Add a place
+ 1846.9s tap field Search a place
+ 1848.9s type "Corner Bar"
+ 1853.5s tap add stop Corner Bar
+ 1854.7s probe first-night-filled: 48 elements, snapshot 0.0 s
+ 1854.9s screenshot 04-first-night-filled
+ 1860.5s tap Next
+ 1865.1s tap Find
+ 1869.3s tap field Search people
+ 1870.9s type "maya"
+ 1876.3s probe who-was-there-search: 96 elements, snapshot 0.1 s
+ 1876.5s screenshot 05-who-was-there-search
+ 1878.3s tap Clear search
+ 1880.4s tap Cancel the search
+ 1883.8s tap Next
+ 1888.2s tap Rank it
+ 1893.6s tap gut take rank.bucket.loved
+ 1897.5s tap gut take rank.bucket.loved
+ 1897.6s ranking done after 2 answers
+ 1898.7s reveal: Your first night, Great night, It's in your lore now
+ 1898.9s probe reveal: 44 elements, snapshot 0.0 s
+ 1899.1s screenshot 06-reveal
+ 1903.3s tap Done on the page after ranking
+ 1912.4s probe nights-after-first-night: 155 elements, snapshot 0.1 s
+ 1912.6s screenshot 07-nights-after-first-night
+ 1912.6s app_errors reported by the app: 19

@@ -1,0 +1,35 @@
+ 1913.8s start OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy cell=iphone15-dark-default
+ 1920.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -LoreFakeBusyTouch 0.06
+ 1927.8s tap Add a night
+ 1935.0s tap Add a place
+ 1938.4s tap field Search a place
+ 1940.5s type "Wine Bar"
+ 1945.3s tap add stop Wine Bar
+ 1952.7s tap Add a place
+ 1955.8s tap field Search a place
+ 1957.7s type "Slice Shop"
+ 1962.4s tap add stop Slice Shop
+ 1963.5s both stops added with the app held for 0.06 s
+ 1969.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -LoreFakeBusyTouch 0.4
+ 1977.5s tap Add a night
+ 1984.4s tap Add a place
+ 1988.1s tap field Search a place
+ 1990.1s type "Wine Bar"
+ 1994.6s tap add stop Wine Bar
+ 2001.6s tap Add a place
+ 2005.5s tap field Search a place
+ 2007.3s type "Slice Shop"
+ 2011.8s tap add stop Slice Shop
+ 2012.9s both stops added with the app held for 0.4 s
+ 2018.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -LoreFakeBusyTouch 1.5
+ 2027.7s tap Add a night
+ 2035.8s tap Add a place
+ 2040.6s tap field Search a place
+ 2042.6s type "Wine Bar"
+ 2048.2s tap add stop Wine Bar
+ 2056.3s tap Add a place
+ 2061.4s tap field Search a place
+ 2063.2s type "Slice Shop"
+ 2068.9s tap add stop Slice Shop
+ 2070.0s both stops added with the app held for 1.5 s
+ 2070.0s app_errors reported by the app: 48

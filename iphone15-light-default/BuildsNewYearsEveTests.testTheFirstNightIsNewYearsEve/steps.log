@@ -1,0 +1,77 @@
+  276.9s start BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve cell=iphone15-light-default
+  295.8s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light -LoreNewYearsNow 2028-01-01T11:00:00
+  302.1s probe opens-on-the-night: 42 elements, snapshot 0.5 s
+  302.5s screenshot 01-opens-on-the-night
+  310.3s tap Add a place
+  315.7s tap field Search a place
+  319.0s type "Ramen House"
+  326.0s tap add stop Ramen House
+  334.2s tap Add a place
+  338.6s tap field Search a place
+  341.1s type "Corner Bar"
+  346.1s tap add stop Corner Bar
+  354.8s tap Add a place
+  359.6s tap field Search a place
+  362.3s type "Jazz Cellar"
+  369.2s tap add stop Jazz Cellar
+  377.2s tap Add a place
+  381.2s tap field Search a place
+  383.5s type "Wine Bar"
+  388.8s tap add stop Wine Bar
+  397.8s tap Add a place
+  402.4s tap field Search a place
+  404.7s type "Rooftop party"
+  410.9s tap add stop Rooftop party
+  414.0s probe five-stops: 66 elements, snapshot 0.1 s
+  414.3s screenshot 02-five-stops
+  421.8s tap Next
+  427.3s tap Find
+  434.2s tap field Search people
+  436.1s type "maya"
+  441.2s tap add Maya Chen (on Lore)
+  446.8s tap field Search people
+  449.3s type "leo"
+  456.1s tap add Leo Park (on Lore)
+  461.0s tap field Search people
+  462.9s type "Sam Okafor"
+  469.4s tap add Sam Okafor (not on Lore)
+  474.5s tap field Search people
+  476.5s type "Jess Lin"
+  481.5s tap add Jess Lin (not on Lore)
+  486.2s tap field Search people
+  488.1s type "Theo Marsh"
+  492.8s tap add Theo Marsh (not on Lore)
+  497.3s tap field Search people
+  499.3s type "Nia Cole"
+  504.1s tap add Nia Cole (not on Lore)
+  506.8s probe six-friends: 63 elements, snapshot 0.1 s
+  507.2s screenshot 03-six-friends
+  509.9s tap Save
+  514.8s tap Next
+  518.4s tap field Name the night
+  520.3s type "New Year's Eve"
+  528.1s tap Rank it
+  533.6s tap gut take rank.bucket.loved
+  537.8s tap gut take rank.bucket.loved
+  542.1s tap gut take rank.bucket.loved
+  546.3s tap gut take rank.bucket.fine
+  550.6s tap gut take rank.bucket.loved
+  557.2s tap compare rank.compare.new
+  557.5s ranking done after 6 answers
+  558.8s reveal: Your first night, Great night, It's in your lore now
+  559.5s probe reveal: 66 elements, snapshot 0.3 s
+  560.0s screenshot 04-reveal
+  562.9s tap Not now on the notifications card
+  565.7s tap Send the night
+  566.9s probe send-the-night: 49 elements, snapshot 0.1 s
+  567.1s screenshot 05-send-the-night
+  568.6s tap Skip the invite step
+  572.7s tap Done on the page after ranking
+  576.5s tap Done on the new tier's page
+  583.1s probe on-profile: 151 elements, snapshot 0.1 s
+  583.4s screenshot 06-on-profile
+  586.2s tap tab feed
+  589.0s left Lore and came back
+  598.9s probe feed-after: 170 elements, snapshot 0.1 s
+  599.2s screenshot 07-feed-after
+  599.3s app_errors reported by the app: 25

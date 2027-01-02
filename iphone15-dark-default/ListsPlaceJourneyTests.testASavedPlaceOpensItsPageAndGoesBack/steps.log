@@ -1,0 +1,14 @@
+ 1157.9s start ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack cell=iphone15-dark-default
+ 1166.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+ 1176.9s tap tab lists
+ 1179.7s tap the Want to try card
+ 1187.2s tap Corner Bar on Want to try
+ 1190.8s probe place-page: 70 elements, snapshot 0.1 s
+ 1191.1s screenshot 01-place-page
+ 1193.9s tap Back
+ 1197.5s tap Done
+ 1198.6s probe lists-with-a-saved-place: 129 elements, snapshot 0.1 s
+ 1198.8s screenshot 02-lists-with-a-saved-place
+ 1201.4s tap Corner Bar's picture on Lists
+ 1205.0s tap Done
+ 1206.0s app_errors reported by the app: 19

@@ -1,0 +1,40 @@
+ 2657.4s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-dark-default
+ 2663.7s launch scenario=power args=-LoreFakeServer power -settings.appearance dark
+ 2669.5s probe feed: 143 elements, snapshot 0.3 s
+ 2669.7s screenshot 01-feed
+ 2675.4s tap React with a supernova on the top night
+ 2677.0s tap Supernova
+ 2695.0s scrolled the feed
+ 2695.2s probe feed-scrolled: 214 elements, snapshot 0.1 s
+ 2695.4s screenshot 02-feed-scrolled
+ 2697.7s tap tab profile
+ 2700.8s probe profile: 131 elements, snapshot 0.1 s
+ 2701.0s screenshot 03-profile
+ 2704.2s tap Profile's Nights tab
+ 2713.6s probe nights-list: 220 elements, snapshot 0.1 s
+ 2713.8s screenshot 04-nights-list
+ 2713.9s probe nights-list size: 220 elements, snapshot 0.1 s
+ 2717.6s tap Profile's Nights tab
+ 2722.3s dragged from 157 to 764: it was at -659, and 137 to 774 shows
+ 2726.5s dragged from 157 to 674: it was at -62, and 137 to 774 shows
+ 2727.2s revealed "#1 all time, Dec 2026: Best night of the year" Button after 2 swipes
+ 2727.2s slow: 8.5 s scrolling to "#1 all time, Dec 2026: Best night of the year" Button
+ 2729.6s tap Best night of the year on the Nights tab
+ 2733.5s tap •••
+ 2738.8s tap Edit night on Best night of the year
+ 2743.8s tap field Type a name
+ 2748.4s type "Best night, edited"
+ 2753.7s tap Re-rank night
+ 2755.0s probe rerank: 31 elements, snapshot 0.1 s
+ 2755.2s screenshot 05-rerank
+ 2759.4s tap gut take rank.bucket.loved
+ 2764.2s tap compare rank.compare.new
+ 2768.7s tap compare rank.compare.new
+ 2773.0s tap compare rank.compare.new
+ 2777.3s tap compare rank.compare.new
+ 2782.1s tap compare rank.compare.new
+ 2782.3s ranking done after 6 answers
+ 2785.4s tap Save changes
+ 2787.0s probe nights-after-edit: 111 elements, snapshot 0.1 s
+ 2787.2s screenshot 06-nights-after-edit
+ 2787.3s app_errors reported by the app: 29

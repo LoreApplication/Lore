@@ -1,0 +1,17 @@
+  561.5s start ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe cell=se3-light-default
+  571.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  580.9s tap tab explore
+  589.5s slow: 6.1 s found the first night card
+  591.3s probe explore-low: 162 elements, snapshot 0.4 s
+  592.0s screenshot 01-explore-low
+  598.4s swipe the cards
+  603.8s raise the panel
+  605.9s probe explore-whole-screen: 453 elements, snapshot 0.5 s
+  606.4s screenshot 02-explore-whole-screen
+  609.1s scroll the list
+  614.3s pull the panel down
+  621.2s probe explore-low-again: 159 elements, snapshot 0.2 s
+  621.6s screenshot 03-explore-low-again
+  624.0s tap the handle
+  627.5s tap Map
+  634.7s app_errors reported by the app: 21

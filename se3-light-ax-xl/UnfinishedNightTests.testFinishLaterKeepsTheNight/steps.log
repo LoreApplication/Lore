@@ -1,0 +1,24 @@
+ 4288.6s start UnfinishedNightTests.testFinishLaterKeepsTheNight cell=se3-light-ax-xl
+ 4297.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 4305.3s tap Add a night
+ 4314.0s tap Add a place
+ 4319.9s tap field Search a place
+ 4322.1s type "Corner Bar"
+ 4327.4s tap add stop Corner Bar
+ 4334.9s tap Next
+ 4339.6s tap Next
+ 4343.4s tap field Name the night
+ 4345.3s type "Half a night"
+ 4352.4s tap Back
+ 4356.5s tap Back
+ 4358.6s tap Close
+ 4359.8s probe finish-later: 21 elements, snapshot 0.1 s
+ 4360.1s screenshot 01-finish-later
+ 4362.2s tap Finish later
+ 4365.1s tap Add a night
+ 4370.6s tap Next
+ 4375.8s tap Back
+ 4379.9s tap Back
+ 4380.6s probe picked-up: 41 elements, snapshot 0.1 s
+ 4380.8s screenshot 02-picked-up
+ 4380.8s app_errors reported by the app: 16

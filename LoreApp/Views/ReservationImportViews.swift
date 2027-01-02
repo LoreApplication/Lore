@@ -231,7 +231,7 @@ struct ReservationImportSheet: View {
             onClose()
         case .apply:
             guard case .review(let parsed) = page else { return }
-            if await model.apply(model.step(for: parsed)) { onClose() } else { fail(ReservationCopy.changeFailed) }
+            if await model.apply(model.step(for: parsed), plans: plans) { onClose() } else { fail(ReservationCopy.changeFailed) }
         case .remove:
             guard case .kept(let reservation) = page else { return }
             if await model.remove(reservation) { onClose() } else { fail(ReservationCopy.changeFailed) }

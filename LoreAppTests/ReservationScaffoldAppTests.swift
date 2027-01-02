@@ -19,12 +19,13 @@ final class ReservationScaffoldAppTests: XCTestCase {
         XCTAssertFalse(ReservationFlags.launch.any)
     }
 
-    /// Every name starts with `reservation-`, is there once and has its `-dark` twin. True of the empty
-    /// list now, and it keeps the names Parts 3, 4 and 5 add honest.
+    /// Every name starts with `reservation-`, is there once and has its `-dark` twin. It keeps the names
+    /// Parts 3, 4 and 5 added honest, and Part 6's tour, which is listed last.
     func testEveryReservationScreenIsNamedByTheRule() {
         XCTAssertEqual(ReservationShotNames.problems(in: ReservationShot.screens), [])
         XCTAssertEqual(ReservationShot.screens,
-                       ReservationImportShots.names + ReservationPlanShots.names + ReservationRequestShots.names)
+                       ReservationImportShots.names + ReservationPlanShots.names + ReservationRequestShots.names
+                           + ReservationTourShots.names)
         XCTAssertEqual(Set(ReservationShot.screens).count, ReservationShot.screens.count)
         XCTAssertEqual(ReservationShot.screens.filter { $0.hasSuffix("-dark") }.count * 2, ReservationShot.screens.count)
     }

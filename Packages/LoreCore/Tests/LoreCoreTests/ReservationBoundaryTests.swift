@@ -153,6 +153,102 @@ final class ReservationBoundaryTests: XCTestCase {
         XCTAssertTrue(table.contains("enable row level security"))
     }
 
+    /// Section 16: the clean-up is a draft like the rest. It deletes 30 days after a table's time,
+    /// covers all that Parts 4 and 5 added, schedules nothing, and nobody signed in can run it.
+    func testTheRetentionDraftCleansEverythingAndSchedulesNothing() throws {
+        let folder = "supabase/drafts/universe/reservations"
+        let text = try Self.source(folder + "/05_retention.sql")
+        let statements = text.components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("--") }.joined(separator: "\n")
+        XCTAssertTrue(statements.contains("interval '30 days'"), "section 16: 30 days after its time")
+        for table in ["public.reservations", "public.reservation_requests", "public.reservation_slots", "lore_private.desk_calls"] {
+            XCTAssertNotNil(statements.range(of: "delete from \(table)"), "the clean-up leaves \(table) alone")
+        }
+        // Changes, who has seen what, and a request's history go with their row, by the drafts' own cascades.
+        let group = try Self.source(folder + "/02_reservation_group.sql")
+        XCTAssertEqual(group.components(separatedBy: "references public.reservations (id) on delete cascade").count - 1, 2)
+        let requests = try Self.source(folder + "/03_reservation_requests.sql")
+        XCTAssertTrue(requests.contains("references public.reservation_requests (id) on delete cascade"))
+        // A draft never schedules itself. Turning it on is a decision made with the migration.
+        XCTAssertNil(statements.range(of: #"cron\s*\.\s*schedule"#, options: [.regularExpression, .caseInsensitive]),
+                     "the draft schedules a job")
+        XCTAssertTrue(statements.contains("security definer"))
+        XCTAssertTrue(statements.contains("set search_path = ''"))
+        XCTAssertTrue(statements.contains("revoke all on function lore_private.clean_up_reservations() from public, anon, authenticated;"))
+        XCTAssertNil(statements.range(of: #"\bgrant\b"#, options: [.regularExpression, .caseInsensitive]),
+                     "nobody is granted the clean-up: only the database's own job would run it")
+        let test = try Self.source(folder + "/tests/retention.sql")
+        XCTAssertTrue(test.contains("NOT RUN"), "the draft test says plainly that it has never been run")
+        // The note on mail that arrives by itself is a note: it has no SQL to apply and nothing is built from it.
+        let mail = try Self.source(folder + "/inbound-email.md")
+        XCTAssertTrue(mail.contains("Not built"))
+        XCTAssertNil(mail.range(of: #"create\s+(table|function|policy)"#, options: [.regularExpression, .caseInsensitive]))
+        XCTAssertTrue(try Self.source(folder + "/README.md").contains("inbound-email.md"))
+    }
+
+    // MARK: 2b. Nothing leaves the phone
+
+    /// How a network call is written in this app. The first three are section 17's own list.
+    static let networkWords = ["SupabaseAPI.shared.call", "URLSession", "URLRequest", "SupabaseAPI", ".dataTask(", "WKWebView",
+                               "NWConnection", "import Network", "import WebKit", "CFNetwork", "AsyncImage"]
+    /// The one thing a reservation file may ask of the app's server object: who is signed in. That is
+    /// read from memory and sends nothing.
+    static let whoIsSignedIn = "SupabaseAPI.shared.userId"
+
+    /// The network words in `source`, with the lines (numbered from 1) they are on.
+    static func networkLines(in source: String) -> [String] {
+        source.components(separatedBy: "\n").enumerated().flatMap { i, line -> [String] in
+            let read = line.replacingOccurrences(of: whoIsSignedIn, with: "")
+            return networkWords.filter { read.contains($0) }.map { "\(i + 1): \($0)" }
+        }
+    }
+
+    func testTheNetworkCheckCatchesACall() {
+        XCTAssertEqual(Self.networkLines(in: "let me = SupabaseAPI.shared.userId\nlet n = 1"), [])
+        XCTAssertEqual(Self.networkLines(in: "let a = 1\n_ = try await SupabaseAPI.shared.call(\"rpc/x\")"),
+                       ["2: SupabaseAPI.shared.call", "2: SupabaseAPI"])
+        XCTAssertEqual(Self.networkLines(in: "let (data, _) = try await URLSession.shared.data(for: URLRequest(url: url))"),
+                       ["1: URLSession", "1: URLRequest"])
+        XCTAssertEqual(Self.networkLines(in: "SupabaseAPI.shared.userId; SupabaseAPI.shared.makeURL(\"x\")"), ["1: SupabaseAPI"])
+        XCTAssertEqual(Self.networkLines(in: "import Network"), ["1: import Network"])
+        XCTAssertEqual(Self.networkLines(in: "AsyncImage(url: photo)"), ["1: AsyncImage"])
+    }
+
+    /// Section 17: nothing leaves the phone in this phase. No file of this feature, in the app, the
+    /// share sheet or LoreCore, has a network call in it, and where an existing file was given a hook,
+    /// the hook's own lines have none either.
+    func testNoReservationFileReachesTheNetwork() throws {
+        var files: [String] = []
+        for folder in ["LoreApp", "LoreShare", "LoreClip", "LoreWidget"] {
+            files += CopyLintTests.files(under: folder, extensions: ["swift"]).filter {
+                ($0 as NSString).lastPathComponent.range(of: "reservation", options: .caseInsensitive) != nil
+            }
+        }
+        XCTAssertEqual(Set(files), Set(Self.appFiles), "the feature's app files")
+        let core = CopyLintTests.files(under: "Packages/LoreCore/Sources/LoreCore", extensions: ["swift"]).filter {
+            let name = ($0 as NSString).lastPathComponent
+            return name.hasPrefix("Reservation") || ["ResyConnector.swift", "OpenTableConnector.swift", "SevenRoomsConnector.swift",
+                                                     "TockConnector.swift"].contains(name)
+        }
+        XCTAssertEqual(core.count, 15, "\(core)")
+        for path in files + core {
+            XCTAssertEqual(Self.networkLines(in: try Self.source(path)), [],
+                           "\(path) reaches the network. Nothing leaves the phone in this phase (docs/universe/reservations.md, section 17).")
+        }
+        // The hooks: a line in an existing file that names a reservation sends nothing itself.
+        for path in Self.hooks.keys.sorted() {
+            let named = try Self.source(path).components(separatedBy: "\n")
+                .filter { $0.range(of: "reservation", options: .caseInsensitive) != nil }
+            XCTAssertFalse(named.isEmpty, "\(path) has no hook any more: take it out of the list")
+            XCTAssertEqual(Self.networkLines(in: named.joined(separator: "\n")), [], "\(path): a hook line reaches the network")
+        }
+        // The partner page's own check is `ReservationPartnerPageTests`; no Edge Function names the feature.
+        for path in CopyLintTests.files(under: "supabase/functions", extensions: ["ts"]) {
+            guard let text = try? Self.source(path) else { continue }
+            XCTAssertNil(text.range(of: "reservation", options: .caseInsensitive), "\(path): nothing on the server knows a reservation")
+        }
+    }
+
     // MARK: 3. Hooks
 
     /// Section 14: the existing files this feature may edit, and a word that names each one's flag.

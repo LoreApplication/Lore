@@ -2,7 +2,7 @@
 
 Design and phased build plan for **reservation sharing, importer connectors and Lore-native reservation requests**.
 
-**Status: planning only. Not for 1.1.** No app code exists yet. Everything is built on branch `universe/reservations`, behind four new `LaunchFlags` switches that are `false` in every build. With the flags off, 1.0 and 1.1 behave exactly as they do today.
+**Status: built, Parts 1 to 6, and switched off. Not for 1.1.** Everything is on branch `universe/reservations`, behind four `LaunchFlags` switches that are `false` in every build. With the flags off, 1.0 and 1.1 behave exactly as they do today. Nothing reaches a server, no migration exists, and no flag may turn on before the decisions in section 4 are answered. Section 22, "What was built", says where the build differs from this plan and what is left. Sections 1 to 21 are the plan as it was written, unchanged.
 
 Written Jan 1 2027 against commit `f817bb09f`. Every path, type and command below was read from the repo at that commit.
 
@@ -1143,3 +1143,258 @@ $H scripts/test.sh
 6. Reservation screens added to `DEFAULT_SCREENS` in `scripts/ci-screenshots.sh`.
 7. A "Reservation reminders" switch in Settings, if reminders ship (decision D1).
 8. The flag's doc comment in `LaunchFlags.swift` rewritten to say what it needs live, as the other flags do.
+
+---
+
+## 22. What was built
+
+Written Jan 2 2027, at the end of Part 6. Six commits on `universe/reservations`, one a part, on top of
+the plan's own commit:
+
+| Part | Commit | What it added |
+| --- | --- | --- |
+| 1 | `523f167c6` | the four flags, the models, the boundaries, the in-memory stores, the seed, six app stubs, `01_reservations.sql` |
+| 2 | `365cee972` | the four connectors on one shared reader, the API stubs, 70 synthetic fixtures |
+| 3 | `fb5269af5` | share or paste, the review page, "Plan this night", the on-phone store, the morning after |
+| 4 | `59e8f770f` | the table on a plan for everyone on it, change and cancel, the one reminder, `02_reservation_group.sql` |
+| 5 | `a48bac1c0` | requests to a partner bar, the bar's answer, crawl set times, the mock desk, `03` and `04` |
+| 6 | this commit | the journeys end to end, the tour, the no-network check, `05_retention.sql`, `inbound-email.md`, this section |
+
+All four flags are `false`. With them off the app draws nothing of this, reads nothing, keeps nothing
+and schedules nothing: `ReservationJourneyAppTests` tries every step of every journey against a phone
+with the flags off and counts the calls (none). Nothing in the feature can reach a network
+(`ReservationBoundaryTests`), and nothing was applied to any database.
+
+### 22.1 Where the build differs from this plan, and why
+
+**Hooks (section 14)**
+
+- **H6 is three lines, not one.** The plan's one-line form puts a reservation on a line that says
+  `openNight`, which Part 1's own boundary test forbids. Same behavior, and the test stands unchanged.
+- **H9 and H12 check their flag inside the view, not around it.** `ReservationPlanStrip` and
+  `ReservationRequestRow` read their flags from the environment (default: the launch flags, all off)
+  and are zero views when off. That is what lets a screenshot draw them on the real page with a flag
+  handed in. Tests check that they take no height, not even a stack's spacing, and read nothing.
+- **One more gated line in `PushNotifications.swift` (H10):** the reminder's category is registered at
+  launch when the reminders flag is on, so "Turn off this reminder" still works after a restart.
+- **`CopyLintTests.swift` has one allowlist entry**, which section 17 said would not be needed.
+  "Only you see this." under the confirmation number trips the "only you" rule. It is a privacy line,
+  not a comparison, and the entry says so. Rewording `ReservationCopy.onlyYou` removes the need.
+
+**Models and rules**
+
+- **Friends get two facts from the confirmation:** the seating ("Dining Room") and "Prepaid". They never
+  get the number, the manage link or the name on the booking (`ReservationConfirmation.forGroup`). If
+  friends should get none of it, that is one line.
+- **A bar gets seven things, not six:** the request's own id is the seventh, so its answer can say
+  which request it is for (`PartnerDeskRow`). Still nothing about who else is coming.
+- **A confirmed table stands while a change is asked for.** Section 12's table sends the request back
+  to "requested" and doesn't say what becomes of the table. Here the table stays exactly as it was
+  until the bar confirms the change, and any other ending leaves it standing. Only the guest taking it
+  back, or the bar cancelling, ends a table.
+- **Nothing can be asked for less than 2 hours away** (it would lapse as it was made) or more than 60
+  days ahead. The request page asks for a first name and sends only its first word.
+- **A cancelled reservation stays on its plan**, said as "Cancelled" for everyone, and the plan and its
+  stop are left alone: the night can still happen. Off a plan, a cancelled reservation just goes.
+- **How sure a reading is** has three levels (exact, likely, guess). A bare venue link inside a page of
+  prose opens the paste page instead of a half-empty review page.
+- **With the requests flag on, the app's own request store has no bars in it.** No real venue can be a
+  partner until there is a schema, so the row can't appear on a real venue's page by accident.
+- A few signatures differ (`ReservationPlan.draft(for:)` and `planId(for:in:)` take no calendar;
+  `ReservationMerge.target` also takes who booked and the time). The four sites share one reader in
+  `ReservationConnector.swift`, and each site's file is a short table of its own labels.
+
+**Part 6**
+
+- **A shared "updated" mail now moves the plan's stop too.** Part 4 made the plan's first stop follow
+  the table when the booker changed it on the plan's own page. A change that arrived as a shared mail
+  (Part 3's path) moved the table and left the plan where it was, so the two disagreed. The app
+  journey found it. `Reservations.apply(_:plans:)` now does what `change` does, under the same flag,
+  and a plan that can't be read or saved still leaves the table updated.
+- **The no-network check is wider than section 17's sentence.** It reads the six app files, LoreCore's
+  eleven reservation files and the four connectors, looks for more than the three words the plan
+  names, allows exactly one mention of the app's server object (who is signed in, read from memory),
+  checks that no hook line in an existing file reaches the network, and that no Edge Function names
+  the feature.
+- **The tour is the feature's real screens under one line each.** `reservation-tour-1` to `-6`: paste,
+  review, the booker's plan page, a friend's page after the move, the booker's reminder, and a partner
+  bar answering. Steps 4 and 5 are pictures no earlier part had.
+- **`05_retention.sql` cleans more than section 16 lists:** set times and a desk's old call counts as
+  well, because Part 5 added them. A request's "time" is the latest time it was ever about, and a
+  reservation or set time that a request still points at waits for the request. It returns what went.
+- **The app journeys read pasted text, not the fixture files.** The fixtures are LoreCore test
+  resources, which the app's tests can't open. The LoreCore journeys run all four sites' fixtures.
+- `ReservationScaffoldAppTests` lists the tour's names now. The list it checks grew; nothing was loosened.
+
+### 22.2 What is not there
+
+None of this blocks anything while the flags are off. All of it matters before one turns on.
+
+- **A friend's phone shows nothing.** The on-phone store holds only your own reservations. Everything
+  about friends is proven against the store protocol with the in-memory store, which stands in for a
+  server that doesn't exist.
+- **"Booked by Ben" is missing for real imports.** Nothing gives `Reservations` the signed-in person's
+  display name yet, so a friend's card and the share text fall back to "Booked on Resy".
+- **The fixtures are invented.** Real mail will differ. Section 21's gate (five real, redacted
+  confirmations a site) is not met.
+- **Never tried on a real phone:** the share sheet's hand-off, the system Paste button, the Keychain,
+  and a real notification. Tests use an in-memory Keychain and a scheduler that only records.
+- **The phone never cleans up.** A table that is over and was never logged stays in the phone's file,
+  hidden. `05_retention.sql` is the server's rule; the phone needs the same one.
+- **A reservation is marked as logged when the log next opens**, not the moment a night is saved.
+- **If the phone's file can't be read, it reads as empty**, and the next tidy-up drops the reminder
+  wishes for its tables. Worth a second look.
+- **A phone set to a non-Gregorian calendar.** Every caller passes a Gregorian calendar and a test
+  holds them to it, but `ParsedReservation.startsAt(calendar:)` itself trusts the calendar it is given.
+- **The share sheet's failure line still says "place"** for a reservation ("Try sharing the place again.").
+- **A plan that can't follow a shared change says nothing.** The table is right and the plan's page
+  shows the table's own time, but the stop stays where it was until the plan is next saved.
+- **The draft SQL has never been run.** Five files and four pgTAP files, all read against the
+  migrations they lean on, none executed. Their test counts are unchecked.
+- **The bar's page is a mock.** `partner.html` loads nothing and is never published. Its own test runs
+  under Node, which CI doesn't run for it; `ReservationPartnerPageTests` holds the same guarantees.
+- **At the largest text size** some pages put their buttons below the first screenful. Those scrolled
+  pages were not shot.
+- **No Settings switch** for reservation reminders.
+
+### 22.3 Proposed section for `docs/emotion-guardrails.md`
+
+Not added there. It is kept here until Ben and Noah have answered section 4, and each line names the
+decision it stands on.
+
+> ### Reservations
+> - **Evoke:** anticipation. A table to look forward to, and one less thing to organise. **Avoid:** a
+>   guest list, a head count, being chased, a receipt.
+> - A reservation gets into Lore only when its owner shares or pastes it. Lore reads the text and the
+>   link's own characters. It never opens a booking link, signs in to a site or reads a mailbox (D7).
+> - The confirmation number, the manage link and the name on the booking stay on the booker's phone.
+>   Friends never see them, they are never in anything shared, and they never reach Lore's server (D3).
+> - "Table for 6" is the booking's size, as the confirmation says it. Lore never sets it beside who is
+>   in: no "4 of 6", no seats left, and nothing about who hasn't answered or hasn't looked (D4).
+> - A change is said once and quietly. Everyone else's plan page says "Moved to 8:30 PM" until they
+>   have seen it, then it is just the time. No push, no badge, and nobody learns who has seen it (D5).
+> - Cancelled is said plainly and about the table, never about a person. The plan stays: the night can
+>   still happen. Changing, cancelling, leaving and taking a table off are all silent to everyone else.
+> - One reminder, only when asked. "Remind me 2 hours before" is a switch each person turns on for
+>   themselves, on one table, on their own phone. It is the push of the day or it isn't sent: on a day
+>   with another Lore notification it is not set, and the page says so. It names the place, the time
+>   and the table's size, and never a person (D1).
+> - Nothing on the review page is red. What couldn't be read is a question ("What day?"), never an error.
+> - A bar is asked, never chased. A request says what the bar will see before it is sent: a first
+>   name, the time, how many, and a note. The bar never learns who else is coming, never gets a
+>   profile, and hears nothing after the night (D2).
+> - A bar's answer is about the bar. "Juniper Room can't do 10:30 PM", "Juniper Room had to cancel":
+>   never "declined", never "rejected". An ask nobody answered lapses quietly ("No answer from Juniper
+>   Room about 10:30 PM"), with a way to ask again and no countdown while it waits.
+> - "Prepaid" is a fact from the confirmation. No amounts, no totals, no payment, no deposits (D8).
+> - The morning after, the booker's log can open on the table, as it does on a plan. Nobody is on the
+>   night until the person logging says so, and a table never puts anyone on it.
+
+Against the review checklist: nothing here reaches someone who stayed in (1); nothing compares anyone
+(2); nothing is live, and a table's time is the booking's, not where anyone is (3); the only
+permission is notifications, asked at the moment of the switch, and the new data types are below
+(4); "Cancelled" is the one line that tells people something was lost, and it is about the table
+(5); no countdown, no scarcity (6); the reminder is the push of the day or it isn't sent (7).
+
+### 22.4 Proposed wording for the privacy policy and the App Store label
+
+Not added to `docs/privacy-policy.md` or `docs/app-store.md`: nothing is collected while the flags are
+off. This is the wording for the PR that turns a flag on, and that PR says **New data type**. It
+assumes the drafts' design: the server store exists, and decisions D2, D3 and D6 stand as built.
+
+For "What we collect", under "You give us directly":
+
+> - Reservations: when you share or paste a confirmation from Resy, OpenTable, SevenRooms or Tock, your
+>   phone reads it. If you keep it, we keep the place (its name, address and map spot), the date and
+>   time, how many it is for, which site it was booked on, the seating if the confirmation names one,
+>   whether it says prepaid, and any note you add. The confirmation number, the link to manage the
+>   booking and the name on the booking stay on your phone and are never sent to us. Lore never opens
+>   the booking link, signs in to the site, or reads your mail.
+> - When you put a reservation on a plan, everyone on that plan can see the place, the time, how many
+>   it is for, and that you booked it. They never see the confirmation number or the link. If you move
+>   or cancel it, we keep what changed and when, so their plan page can say so, and we keep which
+>   change each person has seen. Only that person can read what they have seen.
+> - Table requests: when you ask a partner bar for a table through Lore, we keep the bar, the time, how
+>   many, the first name you give, your note to the bar, the bar's answer and note, and each step the
+>   request took.
+
+For "How it's shared":
+
+> - With a bar you ask for a table: the first name you give, the time, how many, and your note. Nothing
+>   else: not your profile, not your phone number or email, not who else is coming, and nothing after
+>   the night. The request page shows you exactly what the bar will see before you send it.
+
+For "Storage, retention, security":
+
+> - A reservation and a table request are deleted 30 days after their time, with everything kept about
+>   them, and right away when you delete your account. Taking a reservation off deletes it at once.
+
+For "With your permission", under Notifications:
+
+> - If you turn on "Remind me 2 hours before" on a reservation, your phone sets that one reminder
+>   itself. It isn't sent from our servers, and it is removed if the table moves, is cancelled, or you
+>   log out.
+
+For `docs/app-store.md`, App Privacy answers:
+
+- **No new category.** Reservation details and table requests are **Other User Content**, linked to
+  the person, for App Functionality, which is already declared. The first name sent to a bar is
+  **Contact Info → Name**, already declared. `PrivacyInfo.xcprivacy` does not change.
+- **Not collected, and say so in the notes:** the confirmation number, the manage link and the name
+  on the booking (on the phone only), and anything about payment ("Prepaid" is read as a yes or no).
+- **What is new is who receives data:** a bar receives a first name, a time, a party size and a note.
+  The label's categories don't record that, so the privacy page has to, and it has to be published
+  before the requests flag turns on.
+- **If forwarding mail to Lore is ever built** (`inbound-email.md`), the label gains **User Content →
+  Emails or Text Messages**. That is a heavier label than anything Lore has, and a decision of its own.
+- Nothing about payment is collected, so "Financial Info" and "Purchases" stay under **Not collected**.
+
+### 22.5 Proposed paragraph for the venue form (decision D2)
+
+Not added to `docs/venue-pilot.md`. The form is a draft for a lawyer to read, and so is this. It would
+sit after "What we'll never tell you":
+
+> **Table requests (only if you turn them on).** People using Lore can ask your place for a table.
+> For each request you get a first name, the time, how many, and a note if they write one. You don't
+> get anyone's profile, phone number or email, you aren't told who else is coming, and you hear nothing
+> from us about them after the night. You answer from a private link we give you: yes, another time,
+> or can't do it. Keep that link to your staff, because anyone who has it can answer for you, and tell
+> us if it gets out so we can give you a new one. A request you say yes to is your booking to keep.
+> Lore takes no payment or deposit, holds no table and promises nobody will show up. You can stop
+> taking requests at any time, and the ones you already said yes to still stand.
+
+### 22.6 The launch checklist, filled in
+
+Section 21's eight items, as they stand on Jan 2 2027, and what the build added to the list.
+
+| # | Item | Where it stands |
+| --- | --- | --- |
+| 1 | Decisions D1 to D8 answered and written into the guardrails | **Not answered.** Each default is built and tested. The proposed section is 22.3. D1 is one constant (`ReservationReminderRules.policy`, `.onePushADay`). |
+| 2 | Five real, redacted confirmations a site | **Not done.** 70 fixtures, all invented: 16 a site and 6 that are not reservations. |
+| 3 | Draft SQL reviewed and moved to migrations by a database session | **Drafts only.** `01` to `05` and four pgTAP drafts under `supabase/drafts/universe/reservations/`. Never run. The README lists the open questions. |
+| 4 | `SupabaseReservationStore` against the same protocol and tests | **Not written.** The protocol, its rules as pure functions (`ReservationStoreRules`) and the tests to run it against are there. A request store for the server is the same again. |
+| 5 | Privacy policy, App Store notes and the venue form updated | **Not updated, on purpose.** Proposed wording is in 22.4 and 22.5. |
+| 6 | Reservation screens in `DEFAULT_SCREENS` | **Not added.** 72 names (36 screens, light and dark) are listed by `ReservationShot.screens` and shot by name. |
+| 7 | A "Reservation reminders" switch in Settings | **Not built.** Each reservation has its own switch. |
+| 8 | Each flag's doc comment says what it needs live | **Not rewritten.** They still say "off in every build". |
+| 9 | How a bar with no account reaches its desk | **Open.** The drafts grant the desk's functions to `service_role` only. An Edge Function in front of them (not written), or the token as the only key, is the database session's call. |
+| 10 | The clock and the clean-up are scheduled | **Open.** `lapse_table_requests()` and `clean_up_reservations()` are written and scheduled by nothing. |
+| 11 | The phone deletes what the server deletes | **Not built.** See 22.2. |
+| 12 | The booker's name reaches `Reservations` | **Not built.** See 22.2. |
+| 13 | One pass on a real phone | **Not done.** Share sheet, Paste, Keychain, a real reminder. |
+| 14 | Real partner bars, and the crawl branch's real set times | **Not started.** The seam is `ReservableSlotSource`. Reservations never imports a crawl type. |
+
+### 22.7 What was run
+
+Every build and test went through the shared heavy-work lock. The last run, on the committed code:
+
+| Run | Result |
+| --- | --- |
+| All of LoreCore (`swift test --package-path Packages/LoreCore`) | 4,774 tests, 0 failures |
+| `ReservationJourneyAppTests` | 10 tests, 0 failures |
+| The other reservation app test classes (request, plan, reminder scheduler, import, scaffold) | 99 tests, 0 failures (26, 28, 15, 24 and 6) |
+| Full suite (`scripts/test.sh`) | LoreCore 4,774 tests and the app 3,448 tests, 0 failures |
+| The no-touch check of section 19 (`git diff --stat f817bb09f -- …`) | prints nothing |
+
+Screenshots: the tour and every reservation screen, dark and light, at standard and XL text, 144
+images, taken with the zero-AI harness, none flagged. Not run: the SQL drafts (see 22.2).

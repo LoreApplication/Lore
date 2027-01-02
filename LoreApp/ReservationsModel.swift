@@ -21,6 +21,9 @@ import LoreCore
 // everyone on the plan as it is given. A confirmed request's table is kept as a reservation (`settle`).
 // The bar's side is made up in this phase: the shared model's request store has no bars in it.
 //
+// Part 6 (end to end): a new time read from a shared "updated" mail moves the first stop of the table's
+// plan too (`apply(_:plans:)`), as a change made on the plan's own page always did.
+//
 // Nothing in this feature reaches the server or the network in this phase. A reservation only leaves
 // the phone as the stop of a plan the person chose to make, through the plan maker that is there today.
 
@@ -422,14 +425,16 @@ final class Reservations: ObservableObject {
     }
 
     /// Does it. True when there was nothing to do, or it was done.
-    func apply(_ step: ReservationMerge.Step) async -> Bool {
+    /// - Parameter plans: your plans, so that a table's own plan can follow a new time (`movePlan`).
+    func apply(_ step: ReservationMerge.Step, plans: WeekPlans? = nil) async -> Bool {
         guard flags.importing, let me = me() else { return false }
         do {
             switch step {
             case .new, .already, .nothingToCancel:
                 return true
             case .change(let target, let startsAt, let partySize):
-                _ = try await store.change(target.id, startsAt: startsAt, partySize: partySize, by: me, at: clock())
+                let kept = try await store.change(target.id, startsAt: startsAt, partySize: partySize, by: me, at: clock())
+                await movePlan(following: kept, plans: plans, me: me)
             case .cancel(let target):
                 _ = try await store.cancel(target.id, by: me, at: clock())
                 // On a plan it stays, cancelled, for the plan's page to say so. Off one, it just goes.
@@ -441,6 +446,18 @@ final class Reservations: ObservableObject {
         } catch {
             return false
         }
+    }
+
+    /// A new time that came in a shared mail moves the table's plan as one set on the plan's own page
+    /// does (`change`): the plan's first stop follows the table, when the plan is yours and that stop is
+    /// the table's venue. A plan that can't be read or saved is left as it was. The table is updated
+    /// either way, and the plan's page shows the table's own time.
+    private func movePlan(following kept: Reservation, plans: WeekPlans?, me: String) async {
+        guard flags.onPlans, let plans, let planId = kept.planId,
+              let plan = try? await plans.invite(planId: planId),
+              ReservationGroup.effects(of: kept, plan: plan, viewer: me, calendar: calendar).planStopMovesTo != nil,
+              let draft = ReservationGroup.planDraft(following: kept, plan: plan, now: clock(), calendar: calendar) else { return }
+        _ = try? await plans.save(draft, planId: planId)
     }
 
     /// Takes a kept reservation off the phone. A table asked for through Lore is the bar's to know

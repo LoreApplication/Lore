@@ -19,9 +19,9 @@ it can be reviewed by reading.
 | `02_reservation_group.sql` | `reservation_changes`, `reservation_seen`, the change, cancel, seen and list functions, the block trigger | Part 4 |
 | `03_reservation_requests.sql` | what a partner venue needs to take requests (five columns on `venues`), `reservation_slots`, `reservation_requests` and its events, the one step function that holds the transition table, the guest's functions (`request_table`, `answer_table_request`, `my_table_requests`, `plan_table_request`), the clock, the cap | Part 5 |
 | `04_partner_desk.sql` | how a bar answers without an account: `lore_private.venue_desks` (hashed tokens), `desk_requests`, `desk_answer`, the desk's caps | Part 5 |
-| `05_retention.sql` | deletes reservations and requests 30 days after their time | Part 6 |
-| `tests/*.sql` | pgTAP drafts, in the style of `supabase/tests/plan_joins.sql`: `reservation_group.sql` (Part 4), `reservation_requests.sql` and `partner_desk.sql` (Part 5). Not run: see each file's header. | Parts 4, 5, 6 |
-| `inbound-email.md` | a design note on forwarding a confirmation to Lore. No SQL. | Part 6 |
+| `05_retention.sql` | `lore_private.clean_up_reservations()`: deletes reservations, requests and set times 30 days after their time, with everything that hangs off them, and a desk's old call counts. Scheduled by nothing. | Part 6 |
+| `tests/*.sql` | pgTAP drafts, in the style of `supabase/tests/plan_joins.sql`: `reservation_group.sql` (Part 4), `reservation_requests.sql` and `partner_desk.sql` (Part 5), `retention.sql` (Part 6). Not run: see each file's header. | Parts 4, 5, 6 |
+| `inbound-email.md` | a design note on forwarding a confirmation to Lore: what it would need, and the privacy question that decides its design. No SQL. Not built. | Part 6 |
 
 They follow `20261220120100_plan_joins.sql` and `20261228123000_nights_people_can_join.sql`: `revoke all`
 first, column-level grants, helpers in `lore_private`, never `anon` on a table.
@@ -74,6 +74,21 @@ first, column-level grants, helpers in `lore_private`, never `anon` on a table.
   this table.
 - **The clock.** `lore_private.lapse_table_requests()` is written and not scheduled. A migration would
   schedule it with pg_cron every minute.
+- **The clean-up.** `lore_private.clean_up_reservations()` (`05_retention.sql`) is written and not
+  scheduled either. A migration would run it once a day with pg_cron. Unlike the plan clean-up it is
+  not also run on normal traffic, so on a server without pg_cron nothing would run it: that has to be
+  settled before it is a migration.
+- **30 days is the plan's number, and nobody has promised it yet.** `docs/privacy-policy.md` says
+  nothing about reservations because nothing is collected. The number in `05_retention.sql` and the
+  number in the policy have to be the same, in the same PR.
+- **"Its time" for a request** is the latest time it was ever about: the time asked for, the bar's
+  other time, or the table that stood. A reservation or a set time that a request still points at
+  waits for the request, so nothing loses what it points at while it is still there.
+- **Set times are cleaned here for now.** When the bar-crawl branch owns its own schema, it may want
+  to delete its stops itself, and `05_retention.sql` would stop touching `reservation_slots`.
+- **The phone has no clean-up.** The phone's own file keeps a past table until the person removes it
+  or signs out. A server rule of 30 days should have the same rule on the phone
+  (`docs/universe/reservations.md`, "What was built").
 - An offer doesn't restart the clock: the guest has until the request's own `expires_at` to take it.
 - `venue_time_zone` is there for a table booked in another city. The app reads a confirmation's wall
   clock in the phone's own time zone in this phase and never sets it.

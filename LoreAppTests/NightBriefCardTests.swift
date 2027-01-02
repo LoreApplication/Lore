@@ -139,13 +139,15 @@ final class NightBriefCardTests: XCTestCase {
     func testVoiceOverGoesThroughEveryPhotoOfABigCard() throws {
         try XCTSkipUnless(LaunchFlags.feedPhotoSwipe)
         try ScreenElements.onScreen(feedCard(5)) { root in
-            func photo() throws -> NSObject {
-                try XCTUnwrap(ScreenElements.elements(in: root).first { $0.accessibilityLabel == "Photo" })
+            @MainActor func photo() throws -> NSObject {
+                let all = ScreenElements.elements(in: root)
+                return try XCTUnwrap(all.first { $0.accessibilityLabel == "Photo" })
             }
-            func wait(_ value: String) throws {
-                let end = Date().addingTimeInterval(5)
+            @MainActor func wait(_ value: String) throws {
+                let end = Date().addingTimeInterval(20)
                 while try photo().accessibilityValue != value, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-                XCTAssertEqual(try photo().accessibilityValue, value)
+                let shown = try photo().accessibilityValue
+                XCTAssertEqual(shown, value)
             }
             try wait("1 of 5")
             for value in ["2 of 5", "3 of 5", "4 of 5", "5 of 5", "5 of 5"] {

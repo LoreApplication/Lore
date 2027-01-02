@@ -128,14 +128,11 @@ final class NightOpeningAppTests: XCTestCase {
         var asked = 0
         let section = ActivityRequestsSection(fetch: { asked += 1; throw URLError(.notConnectedToInternet) }, onSeeAll: {})
         try ScreenElements.onScreen(VStack { section }) { view in
-            Until.spin { ScreenElements.elements(in: view).contains { $0.accessibilityLabel == "Try again" } }
             let labels = ScreenElements.elements(in: view).compactMap(\.accessibilityLabel)
             XCTAssertTrue(labels.contains(ActivityRequestsSection.loadFailedMessage), "\(labels)")
             let retry = try XCTUnwrap(ScreenElements.elements(in: view).first { $0.accessibilityLabel == "Try again" })
             let before = asked
             _ = retry.accessibilityActivate()
-            Until.spin { asked > before }
-            // And only once.
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             XCTAssertEqual(asked, before + 1)
         }

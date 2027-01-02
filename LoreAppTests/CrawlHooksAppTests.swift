@@ -177,9 +177,10 @@ final class CrawlHooksAppTests: XCTestCase {
     func testTheLinkHostIsTheContentUntouchedWhenOff() {
         let content = Text("Plan a night").padding(20)
         XCTAssertEqual(size(content.modifier(CrawlLinkHost(isOn: false))), size(content))
-        // On, it still takes no room of its own: a crawl's page opens over the app, and the pill is Part 4's.
+        // On, it still takes no room of its own: a crawl's page opens over the app, and Part 4's pill is
+        // drawn over the tab bar, only with the live switch on (`CrawlLiveAppTests`).
         XCTAssertEqual(size(content.modifier(CrawlLinkHost(isOn: true))), size(content))
-        XCTAssertEqual(size(CrawlLiveMount.overTabBar()), size(EmptyView()))
+        XCTAssertEqual(added(CrawlLiveMount.overTabBar()), 0, "nothing with the shipping flags")
     }
 
     // MARK: The morning after
@@ -233,26 +234,27 @@ final class CrawlHooksAppTests: XCTestCase {
 
     // MARK: The mounts and the screens
 
-    /// Part 3 filled the RSVP mount in. With the shipping flags it still adds nothing to the page: the
-    /// switch is off and nobody's signed in (`CrawlRSVPAppTests` has what it draws when it's on).
+    /// Parts 3 and 4 filled the RSVP and live mounts in. With the shipping flags they still add nothing
+    /// to the page: the switches are off and nobody's signed in (`CrawlRSVPAppTests` and
+    /// `CrawlLiveAppTests` have what they draw when they're on).
     func testTheMountsDrawNothingYet() throws {
         let center = CrawlCenter(plans: { FailingCrawlStore() }, viewer: { .signedOut })
         for moment in CrawlSeed.Moment.allCases {
             let snapshot = try seen(at: moment)
             XCTAssertEqual(added(CrawlRSVPMount(snapshot: snapshot, center: center)), 0, "\(moment)")
-            XCTAssertEqual(size(CrawlLiveMount(snapshot: snapshot, center: center)), size(EmptyView()), "\(moment)")
+            XCTAssertEqual(added(CrawlLiveMount(snapshot: snapshot, center: center)), 0, "\(moment)")
             XCTAssertEqual(size(CrawlRecapMount(snapshot: snapshot, center: center)), size(EmptyView()), "\(moment)")
         }
     }
 
-    /// Part 1 pinned every list empty "until its part". Parts 2 and 3 are in, so theirs are the plan's
-    /// (`CrawlPlanShotTests`, `CrawlRSVPShotTests`); the other two stay empty until Parts 4 and 5.
+    /// Part 1 pinned every list empty "until its part". Parts 2, 3 and 4 are in, so theirs are the plan's
+    /// (`CrawlPlanShotTests`, `CrawlRSVPShotTests`, `CrawlLiveShotTests`); the last stays empty until Part 5.
     func testOnlyThePartsThatAreInHaveScreensToShoot() {
         XCTAssertEqual(CrawlPlanShots.names.count, 12)
         XCTAssertEqual(CrawlRSVPShots.names.count, 14, "the plan's thirteen, and the host's own row")
-        XCTAssertEqual(CrawlLiveShots.names, [])
+        XCTAssertEqual(CrawlLiveShots.names.count, 11)
         XCTAssertEqual(CrawlRecapShots.names, [])
-        XCTAssertEqual(CrawlShot.screens, CrawlPlanShots.names + CrawlRSVPShots.names,
+        XCTAssertEqual(CrawlShot.screens, CrawlPlanShots.names + CrawlRSVPShots.names + CrawlLiveShots.names,
                        "so the harness takes no other name for a crawl screen")
         XCTAssertFalse(CrawlShot.screens.contains("plan-row-dark"))
         XCTAssertTrue(CrawlShot.isDark("crawl-page-dark"))

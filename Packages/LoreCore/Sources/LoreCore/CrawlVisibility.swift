@@ -121,8 +121,11 @@ public enum CrawlVisibility {
     }
 
     /// Whether the crawl is on: it has started (by the clock, or by the host's tap), and isn't over.
+    /// Over is the host's "That's the night", or the clock's: three hours after the last stop's
+    /// time, or twelve after the start (`CrawlLiveEngine.endsAt`, Part 4). From then nobody is
+    /// handed where it was or who tapped "I'm here".
     public static func isOn(_ plan: CrawlPlan, state: CrawlLiveState?, now: Date) -> Bool {
-        guard !plan.isCancelled, !plan.isOver(now: now) else { return false }
+        guard !plan.isCancelled, !plan.isOver(now: now), now < CrawlLiveEngine.endsAt(plan) else { return false }
         switch state?.phase {
         case .over: return false
         case .at, .walking: return true

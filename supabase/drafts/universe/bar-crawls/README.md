@@ -35,11 +35,11 @@ everything beside it goes `on delete cascade`.
 | --- | --- | --- |
 | `0001_crawls.sql` | 1 | `crawl_details`, `crawl_stops`; `crawl_page`, `save_crawl`, `cancel_crawl`, `set_crawl_host`. The note about `lore_private.can_join_plan`. |
 | `0002_crawl_rsvps.sql` | 3 | `crawl_rsvps`; `crawl_ask`, `crawl_decide`, `crawl_leave`, `crawl_take_off`, `crawl_set_cap`, and `lore_private.crawl_move_up` under one lock per crawl. Replaces `crawl_page` with the one that knows people, and `set_crawl_host` with the one that won't change who hosts once anyone else is on the crawl. Holds the server's one place for the host-visibility rule on a bar's crawl, `lore_private.crawl_bar_organizer_sees_everyone()`. |
-| `0003_crawl_live.sql` | 4 | The night itself: where the group is, check-ins, running late. |
+| `0003_crawl_live.sql` | 4 | The night itself: `crawl_live` (where the crawl is, once the host has tapped), `crawl_checkins` (a tap on "I'm here", never a location), `crawl_moves` (the host's "Time to move", one per walk; a row the page reads, nothing is sent) and `crawl_late` ("Running late", only ever the person's own); `crawl_live_act` for every tap, answering with one word, and `crawl_live_page`, the night for people going and only while it's on; `lore_private.crawl_moment`, `crawl_ends_at` and `crawl_seen_by`. Replaces nothing: `crawl_page` is 0002's still, and the bar's-crawl rule is asked of 0002's one place, not written again. |
 | `0004_crawl_recap.sql` | 5 | The morning after: takes, and the caller's own night seed. |
 | `0005_crawl_partners.sql` | 6 | Partner bars: a slot, a code, a time and a number. |
 
-`0001` and `0002` exist so far. Each later part adds its own file and doesn't edit an earlier one,
+`0001`, `0002` and `0003` exist so far. Each later part adds its own file and doesn't edit an earlier one,
 except where this table says a function is replaced.
 
 ## The host-visibility rule on a bar's crawl
@@ -60,5 +60,7 @@ each side, and the two change together:
    `0001_crawls.sql`). That changes a live function, so it is a real, reviewed migration on that day.
    `0002_crawl_rsvps.sql` lists two more of the same kind at its top: a block ends each one's place
    on the other's crawls, and `save_crawl` reports a cap under who's going as a problem.
+   `0003_crawl_live.sql` lists two for the earlier drafts: `save_crawl` keeps the route's order once
+   the night has begun, and `crawl_page` lists people through `lore_private.crawl_seen_by`.
 3. `docs/privacy-policy.md` says what a crawl keeps and who sees it, before anything is applied.
 4. The pgTAP outlines become real files in `supabase/tests/`.

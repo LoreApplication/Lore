@@ -55,7 +55,7 @@ final class CrawlRSVPShotTests: XCTestCase {
 
     func testTheHarnessTakesTheseNames() {
         for name in Shots.names { XCTAssertTrue(CrawlShot.screens.contains(name), name) }
-        XCTAssertEqual(CrawlShot.screens, CrawlPlanShots.names + Shots.names, "Parts 4 and 5 have none yet")
+        XCTAssertEqual(CrawlShot.screens, CrawlPlanShots.names + Shots.names + CrawlLiveShots.names, "Part 5 has none yet")
     }
 
     // MARK: Each builds a view

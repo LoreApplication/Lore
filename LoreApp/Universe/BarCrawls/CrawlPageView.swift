@@ -51,6 +51,8 @@ struct CrawlPageView: View {
             .background(Self.ground.ignoresSafeArea())
             .environment(\.colorScheme, .dark)
             .overlay(alignment: .top) { bar }
+            // The host's "Time to move", for two minutes or until it's tapped (Part 4). Nothing with its flag off.
+            .overlay(alignment: .top) { CrawlLiveMount.overPage(snapshot, now: now) }
             .task { if refreshes { await reload() } }
             .sheet(item: $sheet) { which in
                 switch which {
@@ -141,7 +143,7 @@ struct CrawlPageView: View {
             VStack(alignment: .leading, spacing: 0) {
                 // A change made there shows on the rest of the page too ("who's in", the menu).
                 CrawlRSVPMount(snapshot: snapshot, center: center, now: now, me: me, onChange: { snapshot = $0 })
-                CrawlLiveMount(snapshot: snapshot, center: center)
+                CrawlLiveMount(snapshot: snapshot, center: center, now: now, me: me, onChange: { snapshot = $0 })
                 CrawlRecapMount(snapshot: snapshot, center: center)
             }
             .padding(.top, 14)

@@ -69,7 +69,8 @@ final class CrawlCopyGuardTests: XCTestCase {
                      "CrawlLink.swift", "CrawlVisibility.swift", "CrawlStore.swift", "CrawlSeed.swift",
                      "CrawlPageContent.swift", "CrawlHostRules.swift", "CrawlCopy.swift",
                      "CrawlRSVPEngine.swift", "Crawl21Gate.swift", "CrawlRSVPCopy.swift", "LocalCrawlStore+RSVP.swift",
-                     "CrawlLiveEngine.swift", "CrawlMoveRules.swift", "CrawlLiveCopy.swift", "LocalCrawlStore+Live.swift"] {
+                     "CrawlLiveEngine.swift", "CrawlMoveRules.swift", "CrawlLiveCopy.swift", "LocalCrawlStore+Live.swift",
+                     "CrawlConversion.swift", "CrawlRecap.swift", "CrawlRecapCopy.swift", "LocalCrawlStore+Recap.swift"] {
             XCTAssertTrue(Self.coreFiles.contains("Packages/LoreCore/Sources/LoreCore/\(name)"), "\(name) isn't read")
         }
         for name in ["CrawlServices.swift", "CrawlCenter.swift", "CrawlHooks.swift", "CrawlMorningFill.swift", "CrawlShot.swift",
@@ -81,7 +82,9 @@ final class CrawlCopyGuardTests: XCTestCase {
                      "CrawlCenter+RSVP.swift", "CrawlJoinBar.swift", "Crawl21Sheet.swift", "CrawlRosterSheet.swift",
                      "CrawlCapSheet.swift",
                      "CrawlCenter+Live.swift", "CrawlLiveCard.swift", "CrawlLiveView.swift", "CrawlHostControls.swift",
-                     "CrawlLateButton.swift", "CrawlMoveBanner.swift", "CrawlLivePill.swift"] {
+                     "CrawlLateButton.swift", "CrawlMoveBanner.swift", "CrawlLivePill.swift",
+                     "CrawlCenter+Recap.swift", "CrawlRecapView.swift", "CrawlTakeRow.swift", "CrawlPhotoRollView.swift",
+                     "CrawlPhotoFiles.swift", "CrawlRecapCardView.swift"] {
             XCTAssertTrue(Self.appFiles.contains("LoreApp/Universe/BarCrawls/\(name)"), "\(name) isn't read")
         }
         // The seed is full of strings, so the lint has something to read.

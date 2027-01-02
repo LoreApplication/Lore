@@ -144,7 +144,7 @@ struct CrawlPageView: View {
                 // A change made there shows on the rest of the page too ("who's in", the menu).
                 CrawlRSVPMount(snapshot: snapshot, center: center, now: now, me: me, onChange: { snapshot = $0 })
                 CrawlLiveMount(snapshot: snapshot, center: center, now: now, me: me, onChange: { snapshot = $0 })
-                CrawlRecapMount(snapshot: snapshot, center: center)
+                CrawlRecapMount(snapshot: snapshot, center: center, now: now, me: me)
             }
             .padding(.top, 14)
             if let problem {

@@ -76,6 +76,8 @@ struct CrawlLinkHost: ViewModifier {
                     if CrawlSwitch.isOn(.live) { CrawlLiveMount.overTabBar() }
                 }
                 .modifier(CrawlLinkPresenter())
+                // The seeds the log opens with the morning after, read ahead (Part 5). Nothing with its flag off.
+                .task { await CrawlRecapMount.atLaunch() }
         } else {
             content
         }
@@ -146,7 +148,8 @@ struct CrawlLinkPage: View {
 /// went on wins over a plan of your own for the same evening.
 enum CrawlMorning {
     /// The crawl you were going on whose evening was `nightDate`, once it's over, as what the log
-    /// opens with. Nil until Part 5, which fills in `CrawlRecapMount.morningSeed(for:)` in its own file.
+    /// opens with. Part 5 filled in `CrawlRecapMount.morningSeed(for:)` in its own file; it's nil
+    /// with the recap switch off, and the log then opens as it does today.
     static func seed(for nightDate: String) -> CrawlNightSeed? {
         CrawlRecapMount.morningSeed(for: nightDate)
     }

@@ -429,14 +429,20 @@ public struct CrawlPhoto: Identifiable, Equatable, Codable, Sendable {
     public var stopId: String?
     public var takenAt: Date
     public var ref: String
+    /// When the host hid it from the roll (Part 5). It stays its owner's: they still see it, and
+    /// can take it back. Nil: it's on the roll.
+    public var hiddenAt: Date?
 
-    public init(id: String, personId: String, stopId: String?, takenAt: Date, ref: String) {
+    public init(id: String, personId: String, stopId: String?, takenAt: Date, ref: String, hiddenAt: Date? = nil) {
         self.id = id
         self.personId = personId
         self.stopId = stopId
         self.takenAt = takenAt
         self.ref = ref
+        self.hiddenAt = hiddenAt
     }
+
+    public var isHidden: Bool { hiddenAt != nil }
 }
 
 /// How the crawl was for one person: the same gut as the App Clip's, and a favorite stop.
@@ -474,13 +480,33 @@ public struct CrawlNightSeed: Equatable, Codable, Sendable {
     public var stops: [Stop]
     /// Faces to tap on "Who was there?". Nobody is tagged until the person saving taps.
     public var people: [CrawlPerson]
+    /// The ones of `people` to pre-pick there: only people they follow (`PlanJoinRules.preselected`,
+    /// Part 5). Still just a suggestion until they save.
+    public var prepickedIds: [String]
 
-    public init(crawlId: String, nightDate: String, title: String, stops: [Stop], people: [CrawlPerson] = []) {
+    public init(crawlId: String, nightDate: String, title: String, stops: [Stop], people: [CrawlPerson] = [],
+                prepickedIds: [String] = []) {
         self.crawlId = crawlId
         self.nightDate = nightDate
         self.title = title
         self.stops = stops
         self.people = people
+        self.prepickedIds = prepickedIds
+    }
+}
+
+/// Which night someone saved after a crawl: their own, made by their own taps (G7). The crawl
+/// keeps it so the recap can say whose sides are in. On the server this is the existing shared
+/// night (`nights.tagged_from_night_id`), not a crawl table.
+public struct CrawlSavedNight: Equatable, Codable, Sendable {
+    public var personId: String
+    public var nightId: String
+    public var savedAt: Date
+
+    public init(personId: String, nightId: String, savedAt: Date) {
+        self.personId = personId
+        self.nightId = nightId
+        self.savedAt = savedAt
     }
 }
 
@@ -494,6 +520,8 @@ public struct CrawlWorld: Equatable, Codable, Sendable {
     public var live: [String: CrawlLiveState]
     public var photos: [String: [CrawlPhoto]]
     public var takes: [String: [CrawlTake]]
+    /// By crawl id: which night each person saved after it (Part 5).
+    public var nights: [String: [CrawlSavedNight]]
     public var people: [CrawlPerson]
     /// Person id -> the people they follow.
     public var follows: [String: Set<String>]
@@ -503,12 +531,14 @@ public struct CrawlWorld: Equatable, Codable, Sendable {
 
     public init(plans: [CrawlPlan] = [], rosters: [String: CrawlRoster] = [:], live: [String: CrawlLiveState] = [:],
                 photos: [String: [CrawlPhoto]] = [:], takes: [String: [CrawlTake]] = [:], people: [CrawlPerson] = [],
-                follows: [String: Set<String>] = [:], venues: [CrawlVenue] = [], managers: [String: [String]] = [:]) {
+                follows: [String: Set<String>] = [:], venues: [CrawlVenue] = [], managers: [String: [String]] = [:],
+                nights: [String: [CrawlSavedNight]] = [:]) {
         self.plans = plans
         self.rosters = rosters
         self.live = live
         self.photos = photos
         self.takes = takes
+        self.nights = nights
         self.people = people
         self.follows = follows
         self.venues = venues
@@ -518,7 +548,22 @@ public struct CrawlWorld: Equatable, Codable, Sendable {
     public static let empty = CrawlWorld()
 
     private enum CodingKeys: String, CodingKey {
-        case plans, rosters, live, photos, takes, people, follows, venues, managers
+        case plans, rosters, live, photos, takes, nights, people, follows, venues, managers
+    }
+
+    /// As the compiler would write it, but a file from before Part 5 has no saved nights, and still reads.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        plans = try c.decode([CrawlPlan].self, forKey: .plans)
+        rosters = try c.decode([String: CrawlRoster].self, forKey: .rosters)
+        live = try c.decode([String: CrawlLiveState].self, forKey: .live)
+        photos = try c.decode([String: [CrawlPhoto]].self, forKey: .photos)
+        takes = try c.decode([String: [CrawlTake]].self, forKey: .takes)
+        nights = try c.decodeIfPresent([String: [CrawlSavedNight]].self, forKey: .nights) ?? [:]
+        people = try c.decode([CrawlPerson].self, forKey: .people)
+        follows = try c.decode([String: Set<String>].self, forKey: .follows)
+        venues = try c.decode([CrawlVenue].self, forKey: .venues)
+        managers = try c.decode([String: [String]].self, forKey: .managers)
     }
 
     /// As the compiler would write it, but for who follows whom: a set has no order of its own, so
@@ -530,6 +575,7 @@ public struct CrawlWorld: Equatable, Codable, Sendable {
         try c.encode(live, forKey: .live)
         try c.encode(photos, forKey: .photos)
         try c.encode(takes, forKey: .takes)
+        try c.encode(nights, forKey: .nights)
         try c.encode(people, forKey: .people)
         try c.encode(follows.mapValues { $0.sorted() }, forKey: .follows)
         try c.encode(venues, forKey: .venues)

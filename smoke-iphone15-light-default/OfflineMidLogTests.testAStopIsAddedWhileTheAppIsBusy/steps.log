@@ -1,0 +1,37 @@
+  878.6s start OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy cell=smoke-iphone15-light-default
+  890.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 0.06
+  900.3s tap Add a night
+  908.8s tap Add a place
+  914.1s tap field Search a place
+  917.1s type "Wine Bar"
+  923.1s tap add stop Wine Bar
+  931.7s tap Add a place
+  935.2s tap field Search a place
+  937.4s type "Slice Shop"
+  943.0s tap add stop Slice Shop
+  944.3s both stops added with the app held for 0.06 s
+  956.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 0.4
+  965.9s tap Add a night
+  991.0s tap Add a place
+  995.8s tap field Search a place
+  999.4s type "Wine Bar"
+ 1006.4s tap add stop Wine Bar
+ 1015.9s tap Add a place
+ 1020.8s tap field Search a place
+ 1023.4s type "Slice Shop"
+ 1028.8s tap add stop Slice Shop
+ 1029.9s both stops added with the app held for 0.4 s
+ 1042.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 1.5
+ 1052.4s tap Add a night
+ 1062.3s tap Add a place
+ 1068.5s tap field Search a place
+ 1071.4s type "Wine Bar"
+ 1078.9s tap add stop Wine Bar
+ 1088.0s tap Add a place
+ 1094.3s tap field Search a place
+ 1097.2s type "Slice Shop"
+ 1104.0s tap add stop Slice Shop
+ 1105.1s both stops added with the app held for 1.5 s
+ 1105.2s app_errors reported by the app: 48
+ 1105.2s hangs: 2027-01-02T11:34:07.583Z main thread blocked 12.7 s
+

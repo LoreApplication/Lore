@@ -737,7 +737,8 @@ final class AppModel: ObservableObject {
         startLibraryLoad(afterQueuedWrites: true)
     }
 
-    /// Rank fields for every ranked night and stop, for `syncRankPositions`.
+    /// Rank fields for every ranked night and stop, for `syncRankPositions`, which sends only the ones
+    /// the server doesn't have. One left out here isn't counted as saved, and goes with a later order.
     private func rankRows(_ d: AppDatabase, excludingNights: Set<String> = [],
                           excludingStops: Set<String> = []) -> ([NightRankRow], [StopRankRow]) {
         let scores = eveningScoresFor(d, config: .standard)
@@ -1681,7 +1682,7 @@ final class AppModel: ObservableObject {
     }
 
     /// An order reached the server. A newer one is still on its way if `version` isn't the last.
-    /// Every write sends the whole order, so an earlier one that failed no longer matters: its line
+    /// Every write covers the whole order, so an earlier one that failed no longer matters: its line
     /// leaves the banner.
     @MainActor
     private func ranksLanded(_ version: Int, ownerId: String?) {

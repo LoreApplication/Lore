@@ -571,6 +571,8 @@ class SimTestCase: XCTestCase {
 
     func dismissKeyboard() {
         guard app.keyboards.firstMatch.exists else { return }
+        // A page that just closed may be taking it away already: then there's no key left to tap.
+        if app.keyboards.firstMatch.waitForNonExistence(timeout: 1) { return }
         for key in ["Done", "done", "Return", "return"] where app.keyboards.buttons[key].exists {
             app.keyboards.buttons[key].tap()
             // Gone before anything else looks: a second call found it half away and tapped a key that had left.

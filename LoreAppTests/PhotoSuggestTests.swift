@@ -565,7 +565,7 @@ final class PhotoSuggestTests: XCTestCase {
             spin { box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.count, 0)
 
-            func shows(_ label: String) -> Bool { ScreenElements.labels(ScreenElements.elements(in: root)).contains(label) }
+            @MainActor func shows(_ label: String) -> Bool { ScreenElements.labels(ScreenElements.elements(in: root)).contains(label) }
             steps.ranking = true
             spin { shows("Ranking") }
             steps.ranking = false

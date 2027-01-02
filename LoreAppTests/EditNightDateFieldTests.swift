@@ -127,7 +127,7 @@ final class EditNightDateFieldTests: XCTestCase {
         try Self.enableAccessibility()
         try withDatePicker { picker, root in
             let frame = UIAccessibility.convertToScreenCoordinates(picker.bounds, in: picker).insetBy(dx: -4, dy: -4)
-            func spoken() -> [String] {
+            @MainActor func spoken() -> [String] {
                 let own = (picker.accessibilityLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let over = accessibilityObjects(root)
                     .filter { frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }

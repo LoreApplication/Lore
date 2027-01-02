@@ -72,6 +72,7 @@ explore-neighbourhood-focus explore-neighbourhood-focus-dark explore-sheet-mid e
 explore-place explore-place-dark feed-picks feed-picks-dark
 explore-try explore-try-dark explore-taller-night-dark explore-try-plan explore-try-plan-dark
 report-form report-sending report-failed report-sent
+comments-half comments-half-dark comments-full comments-full-dark comments-empty comments-empty-dark comments-sending-dark comments-failed comments-failed-dark
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night
 signed-photos-nights signed-photos-sharecard
@@ -112,6 +113,8 @@ perm-places-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
 lognight-step-where lognight-step-where-dark lognight-step-who lognight-step-who-dark lognight-step-name lognight-step-name-dark
+place-who-sheet place-who-sheet-dark place-who-sheet-just-you place-who-sheet-just-you-dark place-who-sheet-all place-who-sheet-all-dark
+place-who-add place-who-add-dark place-who-night place-who-night-dark place-who-linked place-who-linked-dark place-who-linked-sheet place-who-linked-sheet-dark
 lognight-sky-one lognight-sky-one-dark lognight-sky-full lognight-sky-full-dark lognight-sky-name lognight-sky-name-dark
 lognight-first-dark lognight-first lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-left-dark lognight-left-add-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
 lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-landed-dark lognight-landed-many-dark lognight-landed lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-first-dark lognight-reveal-many-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-left lognight-left-add lognight-photos lognight-gut lognight-reveal lognight-end

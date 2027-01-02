@@ -1113,6 +1113,8 @@ struct LNStopRow: View {
     var left: Int? = nil
     /// The top of the card: no line over it.
     var isFirst = true
+    /// Who was there, a button of its own too. Nil with nobody to choose.
+    var faces: PlaceFaces? = nil
     let action: () -> Void
     /// The x at the end of the row, a button of its own beside the row's.
     let onRemove: () -> Void
@@ -1133,19 +1135,24 @@ struct LNStopRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: { FaceliftHaptics.play(.open); action() }) { place }
-                .buttonStyle(LNPressStyle(scale: 0.98))
-                .accessibilityLabel(stop.bestGuess
-                    ? "Stop \(number), \(fullClockLabel(stop.timeMinutes)): best guess \(stop.name). Check where you were"
-                    : "Stop \(number): \(stop.name), \(fullClockLabel(stop.timeMinutes))\(leftLine)\(photosLine.replacingOccurrences(of: " · ", with: ", ")). Change")
-            Button(action: onRemove) {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundColor(LN.text2)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Button(action: { FaceliftHaptics.play(.open); action() }) { place }
+                    .buttonStyle(LNPressStyle(scale: 0.98))
+                    .accessibilityLabel(stop.bestGuess
+                        ? "Stop \(number), \(fullClockLabel(stop.timeMinutes)): best guess \(stop.name). Check where you were"
+                        : "Stop \(number): \(stop.name), \(fullClockLabel(stop.timeMinutes))\(leftLine)\(photosLine.replacingOccurrences(of: " · ", with: ", ")). Change")
+                if !typeSize.isAccessibilitySize { faces }
+                Button(action: onRemove) {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundColor(LN.text2)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(LNPressStyle(scale: 0.9))
+                .accessibilityLabel(LogStopUndoText.remove(stop.name))
             }
-            .buttonStyle(LNPressStyle(scale: 0.9))
-            .accessibilityLabel(LogStopUndoText.remove(stop.name))
+            // The name needs the width at the largest sizes.
+            if typeSize.isAccessibilitySize { faces.padding(.leading, 18).padding(.bottom, 10) }
         }
         .padding(.trailing, 2)
         .overlay(alignment: .top) {

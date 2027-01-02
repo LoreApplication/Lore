@@ -848,6 +848,8 @@ struct PhotoPagerView: View {
     @State private var index: Int
     /// Photos deleted here, gone at once: the screen behind takes a moment to load its list again.
     @State private var deleted: Set<String> = []
+    /// Pulled down, on its way to closing.
+    @State private var pull = PhotoPull()
     @Environment(\.dismiss) private var dismiss
     /// The close circle grows with its glyph so the xmark never spills out of it.
     @ScaledMetric(relativeTo: .body) private var closeSize: CGFloat = 36
@@ -918,7 +920,7 @@ struct PhotoPagerView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.black.ignoresSafeArea()
+            Color.black.opacity(pull.backdrop).ignoresSafeArea()
 
             TabView(selection: swiped) {
                 ForEach(pages, id: \.self) { i in
@@ -928,6 +930,7 @@ struct PhotoPagerView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: pages.count > 1 && !showsStrip ? .always : .never))
+            .pulled(pull)
 
             HStack {
                 Text("\((pages.firstIndex(of: index) ?? 0) + 1) of \(pages.count)")
@@ -947,6 +950,7 @@ struct PhotoPagerView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
+            .opacity(pull.words)
 
             if cover != nil || friends != nil, urls.indices.contains(index) {
                 VStack(spacing: Theme.spaceLG) {
@@ -968,15 +972,18 @@ struct PhotoPagerView: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 // Above the page dots, when they show.
                 .padding(.bottom, showsStrip || pages.count < 2 ? Theme.spaceLG : Theme.spaceXL * 2)
+                .opacity(pull.words)
             } else if let friendsNightId, urls.indices.contains(index), isMine(urls[index], on: friendsNightId) {
                 AddedPhotoBar(url: urls[index], nightId: friendsNightId, onDeleted: photoDeleted)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     // Above the page dots.
                     .padding(.bottom, Theme.spaceXL * 2)
+                    .opacity(pull.words)
             }
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+        .swipeDownClosesPhotos($pull)
         // "Set as cover" moves that photo to the front of the night page's list: stay on it
         // rather than jumping to whichever photo now sits at the old position.
         .onChange(of: urls) { old, new in

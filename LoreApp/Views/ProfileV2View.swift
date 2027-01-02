@@ -1321,6 +1321,7 @@ struct FriendProfileV2Page: View {
         .fullScreenCover(item: $openNight) { item in
             FriendNightPage(nightId: item.value, loaded: model.post(nightId: item.value),
                             onChange: { model.update($0) })
+                .swipeDownClosesNight()
         }
         .sheet(item: $pair, onDismiss: {
             guard let ref = pendingProfile else { return }

@@ -129,7 +129,30 @@ public enum LaunchFlags {
     /// over the places, as `nightInSteps` had it.
     public static let nightSkyBuilds = true
 
-    /// A feed card's photo fills the card's width (Noah, Dec 31 2026: "they're a bit small"). The map stays on
+    /// A night card's photo, in the feed and in a profile's nights, fills the card's width (Noah, Dec 31 2026: "they're
+    /// a bit small"). The map has its own strip under it (`feedCardMap`) and is on
     /// the night's page, and leads the card of a night with no photo. Off would mean them side by side.
     public static let bigFeedPhotos = true
+
+    /// A swipe down closes a night or a photo that fills the screen, back to where you were (Noah, Jan 1 2027;
+    /// `SwipeDownClose`). Off would mean Close, or iPhone's own way where it has one.
+    public static let swipeDownCloses = true
+
+    /// Under that photo, in both, the route on its map, across the card (Noah, Jan 1 2027: "i want to show the map too and
+    /// not cover or shrink the photo"). Off would mean the photo alone. Nothing without `bigFeedPhotos`.
+    public static let feedCardMap = true
+
+    /// A swipe across that photo goes through all of the night's (Noah, Jan 1 2027: "you should be able to scroll
+    /// through pictures if you want"). Off would mean they only take turns. Nothing without `bigFeedPhotos`.
+    public static let feedPhotoSwipe = true
+
+    /// A night's comments as a conversation (Noah, Jan 1 2027): faces and bubbles, yours on the right, in a
+    /// sheet that opens halfway with the night at its top. A comment shows as you send it, and one that
+    /// doesn't send stays. Off would mean the plain list, as in 1.0.
+    public static let commentBubbles = true
+
+    /// Who was at which place (Noah, Jan 1 2027): a tap on the faces at a place of your own night changes them.
+    /// Everyone is at every place until you say otherwise. Nothing on the server changes. Off would mean
+    /// "New group from here" in the people search, and no way to change it once the night is saved.
+    public static let peopleAtPlaces = true
 }

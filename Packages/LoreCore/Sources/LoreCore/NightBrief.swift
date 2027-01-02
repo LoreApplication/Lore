@@ -159,6 +159,8 @@ public enum NightBriefLayout {
     public static let photoHeight = 150.0
     /// A photo across the whole card, in the feed.
     public static let bigPhotoHeight = 280.0
+    /// The route's map under that photo, as wide as it.
+    public static let stripHeight = 120.0
     /// The map leading alone: its pins sit under the strip of sky the stars go in (`Constellation`).
     public static let mapHeight = 150.0
     /// The sky leading alone: the stars, with the moon at the end of them.

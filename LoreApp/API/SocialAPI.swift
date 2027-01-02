@@ -49,6 +49,8 @@ struct SBNightComment: Decodable, Identifiable {
     let createdAt: String
     /// Not a column. Filled in after the fetch; nil when the author's profile can't be read.
     var username: String? = nil
+    /// Not a column either: it comes with the name.
+    var avatarURL: String? = nil
     enum CodingKeys: String, CodingKey {
         case id, body
         case nightId = "night_id"
@@ -117,9 +119,11 @@ extension SupabaseAPI {
         // A block made a moment ago: the server already hides these, this covers the gap.
         var comments = SupabaseAPI.removingBlocked(Array(newestFirst.reversed()), blocked: blockedIds,
                                                    id: { $0.userId })
-        let names = await usernames(for: comments.map { $0.userId })
+        let people = await commentAuthors(comments.map { $0.userId })
         for i in comments.indices {
-            comments[i].username = names[comments[i].userId.lowercased()]
+            let author = people[comments[i].userId.lowercased()]
+            comments[i].username = author?.name
+            comments[i].avatarURL = author?.avatar
         }
         return comments
     }
@@ -203,31 +207,39 @@ extension SupabaseAPI {
         if try !decode([IdOnly].self, left).isEmpty { throw Err.api("Couldn't delete that comment.") }
     }
 
-    /// Usernames keyed by lowercased user id. Comments carry no embed of their author
-    /// (see the migration for why), so names are a second lookup.
-    private func usernames(for userIds: [String]) async -> [String: String] {
-        var names: [String: String] = [:]
+    /// Names and photos keyed by lowercased user id. Comments carry no embed of their author
+    /// (see the migration for why), so they are a second lookup, one for the whole thread.
+    private func commentAuthors(_ userIds: [String]) async -> [String: (name: String, avatar: String?)] {
+        var people: [String: (name: String, avatar: String?)] = [:]
         var missing = Set(userIds.map { $0.lowercased() })
         if let me = userId?.lowercased(), let mine = storedUsername, missing.remove(me) != nil {
-            names[me] = mine
+            people[me] = (mine, nil)
         }
-        struct NameRow: Decodable { let id: String; let username: String? }
+        struct AuthorRow: Decodable {
+            let id: String
+            let username: String?
+            let avatarUrl: String?
+            enum CodingKeys: String, CodingKey {
+                case id, username
+                case avatarUrl = "avatar_url"
+            }
+        }
         // `users` answers for everyone today. Once ben/rls-policies is applied it only
         // returns your own row and other people come from the `public_profiles` view,
         // so ask each in turn for whoever is still missing.
         for table in ["users", "public_profiles"] where !missing.isEmpty {
             guard let data = try? await call("/rest/v1/\(table)", params: [
                       "id": "in.(\(missing.joined(separator: ",")))",
-                      "select": "id,username"
+                      "select": "id,username,avatar_url"
                   ]),
-                  let rows = try? decode([NameRow].self, data) else { continue }
+                  let rows = try? decode([AuthorRow].self, data) else { continue }
             for row in rows {
                 guard let name = row.username else { continue }
-                names[row.id.lowercased()] = name
+                people[row.id.lowercased()] = (name, row.avatarUrl)
                 missing.remove(row.id.lowercased())
             }
         }
-        return names
+        return people
     }
 }
 

@@ -1160,6 +1160,8 @@ func boldNames(_ names: [String], weight: Font.Weight, color: Color) -> Text {
 struct WhoToggleFace: View {
     let face: WhoFaceSuggestion
     let on: Bool
+    /// What VoiceOver says instead of being on the night or not.
+    var spoken: String? = nil
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 56
 
@@ -1195,7 +1197,7 @@ struct WhoToggleFace: View {
         }
         .buttonStyle(WhoPressStyle(scale: 0.94))
         // The label alone: ignoring the children would drop the button's own action for VoiceOver.
-        .accessibilityLabel(face.label(added: on))
+        .accessibilityLabel(spoken ?? face.label(added: on))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }

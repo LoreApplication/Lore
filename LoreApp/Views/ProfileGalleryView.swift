@@ -255,6 +255,8 @@ private struct GalleryViewer: View {
 
     @State private var index: Int
     @State private var chromeShown = true
+    /// Pulled down, on its way to closing.
+    @State private var pull = PhotoPull()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -272,16 +274,17 @@ private struct GalleryViewer: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            pager
+            Color.black.opacity(pull.backdrop).ignoresSafeArea()
+            pager.pulled(pull)
             if chromeShown || voiceOver {
-                chrome.transition(.opacity)
+                chrome.opacity(pull.words).transition(.opacity)
             }
         }
         .environment(\.colorScheme, .dark)
         // The words stay readable without covering the photo.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityAction(.escape) { dismiss() }
+        .swipeDownClosesPhotos($pull)
         // A photo link signed again, or a photo gone: stay on the photo you were on.
         .onChange(of: photos.map(\.url)) { old, new in
             index = photoPagerIndex(following: old, at: index, in: new)
@@ -445,7 +448,8 @@ private struct GalleryViewerPage: View {
 
     var body: some View {
         ZStack {
-            Color.black
+            // The black is the viewer's, so it stays put when the photo is pulled.
+            Color.clear
             image
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

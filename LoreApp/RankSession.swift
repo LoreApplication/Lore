@@ -45,6 +45,8 @@ struct StopDraft: Identifiable {
     var hasTime: Bool = true
     /// Its place was changed (`changePlace`): Edit night saves the new map spot too, or none.
     var placeChanged = false
+    /// The accounts on the night who weren't at this stop, in lower case (`PlacePeople`). Before the night is saved only.
+    var notHere: Set<String> = []
     /// Lore filled this stop in by itself, and for which night. Changing its place, time, photos, star
     /// or take, or checking a best guess, makes it the person's (`checked`). Nil on every other stop.
     /// Set it last: the changes above count from then on.

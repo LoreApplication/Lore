@@ -99,7 +99,8 @@ struct NightPhotoCard: View {
     }
 }
 
-/// The short night card (NightBriefCard.swift) in a ranking: its place in a chip on the photo, the
+/// The short night card (NightBriefCard.swift) in a profile's nights, as the feed draws it (Noah, Jan 1 2027: "the
+/// nights should look the same when i'm scrolling in my profile too"); nothing moves by itself here. Its place in a chip on the photo, the
 /// pastel edge when it was just logged, and under it what a profile's cards have always had there.
 struct RankedNightCard<Footer: View>: View {
     let night: NightBrief
@@ -108,12 +109,29 @@ struct RankedNightCard<Footer: View>: View {
     let onOpen: () -> Void
     /// Laid out as in a night card (`nightCardPadding` in from the card's edges).
     @ViewBuilder let footer: () -> Footer
+    /// The photo the full-screen photos open at. Nil: they're closed.
+    @State private var photosAt: IdentifiableStr?
+
+    init(night: NightBrief, rank: Int, fresh: Bool = false, onOpen: @escaping () -> Void,
+         @ViewBuilder footer: @escaping () -> Footer) {
+        self.night = night
+        self.rank = rank
+        self.fresh = fresh
+        self.onOpen = onOpen
+        self.footer = footer
+    }
 
     var body: some View {
-        NightBriefCard(night: night, onOpen: onOpen) {
+        NightBriefCard(night: night, onOpen: onOpen, onPhotos: LaunchFlags.bigFeedPhotos ? {
+            FaceliftHaptics.play(.open)
+            photosAt = IdentifiableStr(value: $0)
+        } : nil, bigPhoto: LaunchFlags.bigFeedPhotos) {
             VStack(alignment: .leading, spacing: 0) { footer() }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding([.horizontal, .bottom], nightCardPadding - CGFloat(SpruceCard.inset))
+        }
+        .fullScreenCover(item: $photosAt) { photo in
+            PhotoPagerView(urls: night.photos, startIndex: night.photos.firstIndex(of: photo.value) ?? 0)
         }
         .overlay(alignment: .topLeading) {
             if rank > 0 {

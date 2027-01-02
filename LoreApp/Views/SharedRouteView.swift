@@ -82,6 +82,33 @@ private struct SharedRouteRow: View {
     private var mine: Bool { display.isMine(stop) }
 
     var body: some View {
+        if let change = actions?.onFaces(stop) {
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.spaceSM))
+            layout {
+                words.frame(maxWidth: .infinity, alignment: .leading)
+                Button { FaceliftHaptics.play(.open); change() } label: {
+                    HStack(spacing: 5) {
+                        facesHere
+                        PlaceFacesMore()
+                    }
+                    .frame(minWidth: Theme.minTarget, alignment: stacked ? .leading : .trailing)
+                    // A full target that takes no more room than the faces do.
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -10)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(PlacePeople.spoken(stop.name, names: display.people(at: stop).filter { !$0.isMe }.map(\.firstName)))
+                .accessibilityHint(PlaceFaces.hint)
+                .accessibilityIdentifier("place.faces")
+            }
+        } else {
+            words
+        }
+    }
+
+    private var words: some View {
         // The buttons are elements of their own, after the stop.
         VStack(alignment: .leading, spacing: 0) {
             if !stop.isPrivatePlace, let map = actions?.onMap(stop) {
@@ -177,7 +204,11 @@ private struct SharedRouteRow: View {
     /// The faces that were there, at most 4 and "+N". None when everyone was everywhere: then the
     /// faces show once, at the top.
     @ViewBuilder private var faces: some View {
-        if display.pathsDiffer || actions?.keepsFaces == true {
+        if actions?.onFaces(stop) == nil, display.pathsDiffer || actions?.keepsFaces == true { facesHere }
+    }
+
+    private var facesHere: some View {
+        Group {
             let f = display.faces(at: stop)
             let size: CGFloat = onCard ? 18 : 24
             if stacked {
@@ -207,7 +238,7 @@ private struct SharedRouteRow: View {
     }
 }
 
-// MARK: - The group share card: "The night, from all of us"
+// MARK: - Fixed inks for a route on a dark card
 
 /// Fixed inks for the dark share card: Theme's dark values, the same as #185's `CardInk`. Fold
 /// into `CardInk` once #185 lands (same names, same values).
@@ -216,95 +247,4 @@ enum GroupCardInk {
     static let cream = Color(hex: "F3EEE6")
     static let muted = Color(hex: "A69C92")
     static let roseLight = Color(hex: "F2A8B4")
-}
-
-/// An image on its way to the share sheet.
-struct ShareImage: Identifiable {
-    let id = UUID()
-    let image: UIImage
-}
-
-/// Share card A's Night mode with the route as its hero: the date and how many of you, the
-/// title, the route with faces and its story, and each person's rank (top-5 rule). The personal
-/// card is unchanged. Separate from #185's card code, which isn't on this branch.
-struct GroupShareCard: View {
-    let display: SharedNightDisplay
-
-    /// The card in points; rendered at 3x (1080x1920).
-    static let size = CGSize(width: 360, height: 640)
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            background
-            VStack(alignment: .leading, spacing: 10) {
-                Text("lore.")
-                    .font(.system(size: 30, weight: .regular, design: .serif).italic())
-                    .foregroundColor(GroupCardInk.cream)
-                Text("\(formatDateLabel(display.date).uppercased()) · \(display.people.count) OF US")
-                    .font(.system(size: 10, weight: .semibold)).tracking(1.2)
-                    .foregroundColor(GroupCardInk.roseLight)
-                Text("The night,\nfrom all of us")
-                    .font(.system(size: 34, weight: .semibold, design: .serif))
-                    .foregroundColor(GroupCardInk.cream)
-                    .fixedSize(horizontal: false, vertical: true)
-                SharedRouteList(display: display, onCard: true, maxStops: 6)
-                    .padding(.top, 8)
-                Spacer(minLength: 0)
-                GroupCardRanks(display: display)
-            }
-            .padding(EdgeInsets(top: 44, leading: 24, bottom: 30, trailing: 24))
-        }
-        .frame(width: Self.size.width, height: Self.size.height)
-        .clipped()
-        .environment(\.colorScheme, .dark)
-        .environment(\.dynamicTypeSize, .large)
-    }
-
-    private var background: some View {
-        ZStack {
-            GroupCardInk.night
-            RadialGradient(colors: [Color(hex: "5A2A6E").opacity(0.75), .clear],
-                           center: UnitPoint(x: 0.25, y: 0.25), startRadius: 0, endRadius: 360)
-            RadialGradient(colors: [Color(hex: "C23B56").opacity(0.35), .clear],
-                           center: UnitPoint(x: 0.95, y: 0.7), startRadius: 0, endRadius: 320)
-        }
-    }
-
-    /// The card as an image for the share sheet.
-    @MainActor
-    static func render(_ display: SharedNightDisplay) -> ShareImage? {
-        let renderer = ImageRenderer(content: GroupShareCard(display: display))
-        renderer.scale = 3
-        return renderer.uiImage.map { ShareImage(image: $0) }
-    }
-}
-
-/// The card's ranks: up to five faces with "#2", "#1", "Ranked", then "+N".
-private struct GroupCardRanks: View {
-    let display: SharedNightDisplay
-
-    var body: some View {
-        let shown = Array(display.people.prefix(5))
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(shown) { p in
-                VStack(spacing: 3) {
-                    OverlapFace(initials: overlapInitials(p), colorIndex: display.people.firstIndex(of: p) ?? 0, size: 30)
-                    Text(p.shownName).font(.system(size: 10, weight: .semibold)).foregroundColor(GroupCardInk.cream)
-                        .lineLimit(1)
-                    Text(p.rankChip ?? " ")
-                        .font(p.rankChip == "Ranked" ? .system(size: 10) : .system(size: 20, weight: .semibold, design: .serif))
-                        .foregroundColor(p.isMe ? GroupCardInk.roseLight : (p.rankChip == "Ranked" ? GroupCardInk.muted : GroupCardInk.cream))
-                }
-                .frame(maxWidth: .infinity)
-            }
-            if display.people.count > shown.count {
-                Text("+\(display.people.count - shown.count)")
-                    .font(.system(size: 12, weight: .semibold)).foregroundColor(GroupCardInk.muted)
-                    .frame(maxHeight: .infinity)
-            }
-        }
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color.black.opacity(0.35)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.12), lineWidth: 1))
-    }
 }

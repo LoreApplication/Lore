@@ -7,6 +7,8 @@ protocol SharedNightsAPI: AnyObject {
     func fetchSharedNight(nightId: String) async throws -> SharedNightPayload?
     func addStopToMyNight(sourceStopId: String, myNightId: String?) async throws -> AddedToMyNight?
     func setStopPeople(stopId: String, people: [String]) async throws -> [String]?
+    func placesOthersSay(nightId: String) async throws -> [PlaceSaid]
+    func linkedStops(nightId: String) async throws -> [String: String]
     @discardableResult
     func linkMyNight(nightId: String) async -> Int
     func leaveSharedNight(nightId: String) async throws -> Int?
@@ -97,6 +99,48 @@ extension SupabaseAPI {
         } catch let error as Err where error.isMissingFunction {
             return nil
         }
+    }
+
+    /// Your night's stops that are linked to others' (any, even a night you can't see), each with its link's id.
+    func linkedStops(nightId: String) async throws -> [String: String] {
+        guard SupabaseAPI.isUUID(nightId) else { return [:] }
+        let rows = try decode([SBLinkedStop].self, try await call("/rest/v1/stops", params: [
+            "night_id": "eq.\(nightId)", "linked_group_id": "not.is.null", "select": "id,night_id,linked_group_id"]))
+        return Dictionary(rows.compactMap { s in s.linked_group_id.map { (s.id.lowercased(), $0) } }, uniquingKeysWith: { a, _ in a })
+    }
+
+    private struct SBLinkedStop: Decodable {
+        struct Night: Decodable { let user_id: String? }
+        let id: String
+        let night_id: String
+        let linked_group_id: String?
+        let nights: Night?
+    }
+
+    /// Who friends' nights have at the places of yours they're linked to: the friend, and whoever they tagged
+    /// there. Empty with no linked night.
+    func placesOthersSay(nightId: String) async throws -> [PlaceSaid] {
+        let groups = Dictionary(try await linkedStops(nightId: nightId).map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
+        guard !groups.isEmpty else { return [] }
+        let theirs = try decode([SBLinkedStop].self, try await call("/rest/v1/stops", params: [
+            "linked_group_id": "in.(\(groups.keys.sorted().joined(separator: ",")))", "night_id": "neq.\(nightId)",
+            "select": "id,night_id,linked_group_id,nights(user_id)"]))
+        guard !theirs.isEmpty else { return [] }
+        let tags = try await fetchNightTags(nightIds: Array(Set(theirs.map(\.night_id))))
+        let me = userId?.lowercased()
+        return theirs.flatMap { stop -> [PlaceSaid] in
+            guard let here = stop.linked_group_id.flatMap({ groups[$0] }), let owner = stop.nights?.user_id?.lowercased(),
+                  owner != me else { return [] }
+            let tagged = PlacePeople.at([stop.id], tags: Self.onlyPlaces(tags[stop.night_id] ?? [], besides: stop.id))[stop.id] ?? []
+            return [PlaceSaid(stopId: here, who: owner, night: owner)]
+                + tagged.filter { $0 != me && $0 != owner }.sorted().map { PlaceSaid(stopId: here, who: $0, night: owner) }
+        }
+    }
+
+    /// Without anyone who is tagged at other places of that night and not at this one.
+    private static func onlyPlaces(_ tags: [NightTag], besides stop: String) -> [NightTag] {
+        let placed = Set(tags.filter { $0.stopId != nil }.map { $0.friend.id.lowercased() })
+        return tags.filter { $0.stopId?.lowercased() == stop.lowercased() || ($0.stopId == nil && !placed.contains($0.friend.id.lowercased())) }
     }
 
     /// Links your night's stops to friends' stops at the same place and time (`link_my_night`).

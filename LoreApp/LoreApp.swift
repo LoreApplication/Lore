@@ -252,6 +252,8 @@ struct LoreApp: App {
 /// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
 /// - `log-empty`: no draft on the phone, New night out opened empty.
 /// - `lognight-step-where`, `lognight-step-who`, `lognight-step-name` (`-dark`): the three screens of adding a night.
+/// - `place-who-sheet`, `-just-you`, `-all`, `place-who-add`, `place-who-night`, `place-who-linked`,
+///   `place-who-linked-sheet` (`-dark`): who was at which place.
 /// - `lognight-sky-one`, `lognight-sky-full`, `lognight-sky-name` (`-dark`): the night on the sky over them.
 /// - `log-empty-dark`: the same empty name field, in Dark mode.
 /// - `log-draft-dark`: New night out with a named night, in Dark mode.
@@ -699,6 +701,7 @@ struct ScreenshotHarness: View {
             // Log a night v2, every step of the approved mockup (LogNightRitual.swift).
             case let name where LogNightShotScreen.screens.contains(name): LogNightShotScreen(name: name)
             case let name where LogStepShotScreen.screens.contains(name): LogStepShotScreen(name: name)
+            case let name where PlacePeopleShotScreen.screens.contains(name): PlacePeopleShotScreen(name: name)
             case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name, auth: auth)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
@@ -771,6 +774,8 @@ struct ScreenshotHarness: View {
                     Spacer()
                 }
                 .padding(18)
+            case let name where name.hasPrefix("comments-"):
+                CommentsShotScreen(name: name)
             case "activity-requests", "activity-requests-many", "activity-search", "activity-requests-dark":
                 ActivityShotScreen(screen: screen)
             case "log-empty-close", "log-discard-close", "feed-own", "feed-own-night",
@@ -1618,6 +1623,54 @@ private struct ShotImportCard: View {
 }
 
 /// `activity-*`: Activity with made-up follow requests and inbox rows, never loaded.
+private struct CommentsShotScreen: View {
+    let name: String
+    @State private var post = CommentsShotScreen.night
+
+    private static let me = "0de00000-0000-4000-8000-0000000000e0"
+    private static let sam = "0de00000-0000-4000-8000-0000000000b1"
+    private static let ava = "0de00000-0000-4000-8000-0000000000b6"
+    private static let long = "0de00000-0000-4000-8000-0000000000d1"
+
+    private static var night: FeedPost {
+        FeedPost(id: "0de00000-0000-4000-8000-0000000000e2", who: "Sam", initials: "S", when: "2h", dateLabel: "Dec 19",
+                 title: "WV Holiday Bar Crawl", person: "", score: 9.2,
+                 stops: [], rankContext: "", comments: 0, ownerId: sam, nightDate: "2026-12-19")
+    }
+
+    private static func comment(_ n: Int, _ user: String, _ name: String, _ body: String, minutes: Double) -> SBNightComment {
+        SBNightComment(id: String(format: "0de00000-0000-4000-8000-00000000c%03d", n), nightId: night.id, userId: user, body: body,
+                       createdAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-minutes * 60)), username: name)
+    }
+
+    private static let thread = [
+        comment(1, ava, "ava", "Smalls at midnight was the best part", minutes: 190),
+        comment(2, sam, "sam", "Told you", minutes: 150),
+        comment(3, sam, "sam", "Dante first next time, then Employees Only if the line isn't around the block", minutes: 149),
+        comment(4, me, "jo", "I still think about that piano", minutes: 62),
+        comment(5, long, "alexandra_montgomery_whitfield", "Wait, which one was Bar Pisellino?", minutes: 20),
+    ]
+
+    private var model: CommentsModel {
+        let screen = name.replacingOccurrences(of: "-dark", with: "")
+        let mine = UnsentComment(id: "mine", text: "The one with the spritzes")
+        switch screen {
+        case "comments-empty": return CommentsModel(fixed: [], me: Self.me)
+        case "comments-sending": return CommentsModel(fixed: Self.thread, me: Self.me, unsent: [mine], sending: "mine")
+        case "comments-failed": return CommentsModel(fixed: Self.thread, me: Self.me, unsent: [mine])
+        default: return CommentsModel(fixed: Self.thread, me: Self.me)
+        }
+    }
+
+    var body: some View {
+        Theme.background.ignoresSafeArea()
+            .sheet(isPresented: .constant(true)) {
+                CommentsSheet(post: $post, isPresented: .constant(true), model: model,
+                              detent: name.hasPrefix("comments-half") ? .medium : .large)
+            }
+    }
+}
+
 private struct ActivityShotScreen: View {
     let screen: String
     @StateObject private var model = AppModel()
@@ -1708,7 +1761,7 @@ enum OverlapShots {
         "overlap-join-more-stops", "overlap-join-more-stops-added",
         "overlap-join-more-stops-dark", "overlap-join-more-stops-added-dark",
         "overlap-private-place", "overlap-shared-simple", "overlap-shared-diverging", "overlap-ranks",
-        "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment", "overlap-card",
+        "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment",
         "overlap-morning", "overlap-morning-added",
         // Ben's picks, Dec 13: one-tap Leave with Undo, and the Settings > Privacy switch.
         "overlap-leave", "overlap-left", "overlap-leave-failed",
@@ -1819,8 +1872,6 @@ struct OverlapShotScreen: View {
                         .padding(.bottom, 84)
                 }
             }
-        case "overlap-card":
-            GroupShareCard(display: OverlapDemo.diverging.display(for: me))
         case "overlap-morning", "overlap-morning-added":
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {

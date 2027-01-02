@@ -576,7 +576,7 @@ final class WhatsNewLore11Tests: XCTestCase {
 
     func testThe11PopupSaysWhatIsNewInOrder() {
         XCTAssertEqual(registered.features.map(\.headline),
-                       ["Reactions are stars", "Add a night on one page", "Rankings that feel right",
+                       ["Reactions are stars", "A new way to add a night", "Rankings that feel right",
                         "Lore on your Home Screen", "Works with no signal"])
     }
 

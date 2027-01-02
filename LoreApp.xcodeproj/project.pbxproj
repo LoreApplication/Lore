@@ -180,12 +180,14 @@
 		1A7E2B000000000000000001 /* LogNightRitual.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E2B000000000000000002 /* LogNightRitual.swift */; };
 		1A7E57000000000000000001 /* LogNightSteps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E57000000000000000002 /* LogNightSteps.swift */; };
 		1A7E57000000000000000011 /* LogNightSky.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E57000000000000000012 /* LogNightSky.swift */; };
+		1A7E57010100000000000011 /* PlacePeopleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E57010100000000000012 /* PlacePeopleViews.swift */; };
 		5E0A1E0000000000000000B1 /* WhoContactBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E0000000000000000C1 /* WhoContactBook.swift */; };
 		5AFE7E0000000000000000B1 /* FindableByNumber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AFE7E0000000000000000C1 /* FindableByNumber.swift */; };
 		5E0A1E0000000000000000B2 /* EditNightPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E0000000000000000C2 /* EditNightPeople.swift */; };
 		5E0A1E000000000000000003 /* WhoWasThereAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E000000000000000004 /* WhoWasThereAsk.swift */; };
 		CDAA00010000000000000001 /* ShareCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000001 /* ShareCard.swift */; };
 		5C7A0E5B1D0000000000A001 /* NightSkyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C7A0E5B1D0000000000A002 /* NightSkyView.swift */; };
+		5D0C105E1D0000000000A001 /* SwipeDownToClose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0C105E1D0000000000A002 /* SwipeDownToClose.swift */; };
 		CB2500010000000000000001 /* ProfileStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000001 /* ProfileStats.swift */; };
 		5E1F00000000000000000A01 /* ProfileShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B01 /* ProfileShelfStore.swift */; };
 		4F0F00000000000000000A01 /* HallOfFameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0F00000000000000000B01 /* HallOfFameStore.swift */; };
@@ -207,6 +209,7 @@
 		CD448A192FF7504400395BE1 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A022FF7504400395BE1 /* FeedView.swift */; };
 		CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A042FF7504400395BE1 /* LoginView.swift */; };
 		57A2510000000000000000A1 /* NightStars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A2510000000000000000A2 /* NightStars.swift */; };
+		C0332A1900000000000001A1 /* CommentsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0332A1900000000000001A2 /* CommentsSheet.swift */; };
 		CDC240010000000000000001 /* NightSocial.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDC240020000000000000001 /* NightSocial.swift */; };
 		CDF360010000000000000001 /* FriendProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDF360020000000000000001 /* FriendProfileView.swift */; };
 		7A0F1E010000000000000001 /* ProfileParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0F1E020000000000000001 /* ProfileParts.swift */; };
@@ -473,12 +476,14 @@
 		1A7E2B000000000000000002 /* LogNightRitual.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightRitual.swift; sourceTree = "<group>"; };
 		1A7E57000000000000000002 /* LogNightSteps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightSteps.swift; sourceTree = "<group>"; };
 		1A7E57000000000000000012 /* LogNightSky.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightSky.swift; sourceTree = "<group>"; };
+		1A7E57010100000000000012 /* PlacePeopleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacePeopleViews.swift; sourceTree = "<group>"; };
 		5E0A1E0000000000000000C1 /* WhoContactBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoContactBook.swift; sourceTree = "<group>"; };
 		5AFE7E0000000000000000C1 /* FindableByNumber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindableByNumber.swift; sourceTree = "<group>"; };
 		5E0A1E0000000000000000C2 /* EditNightPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightPeople.swift; sourceTree = "<group>"; };
 		5E0A1E000000000000000004 /* WhoWasThereAsk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoWasThereAsk.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 		5C7A0E5B1D0000000000A002 /* NightSkyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSkyView.swift; sourceTree = "<group>"; };
+		5D0C105E1D0000000000A002 /* SwipeDownToClose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeDownToClose.swift; sourceTree = "<group>"; };
 		CB2500020000000000000001 /* ProfileStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStats.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B01 /* ProfileShelfStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfStore.swift; sourceTree = "<group>"; };
 		4F0F00000000000000000B01 /* HallOfFameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameStore.swift; sourceTree = "<group>"; };
@@ -492,6 +497,7 @@
 		CB2500020000000000000002 /* YearInReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearInReviewView.swift; sourceTree = "<group>"; };
 		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
 		57A2510000000000000000A2 /* NightStars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightStars.swift; sourceTree = "<group>"; };
+		C0332A1900000000000001A2 /* CommentsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentsSheet.swift; sourceTree = "<group>"; };
 		CDC240020000000000000001 /* NightSocial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSocial.swift; sourceTree = "<group>"; };
 		CDF360020000000000000001 /* FriendProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendProfileView.swift; sourceTree = "<group>"; };
 		7A0F1E020000000000000001 /* ProfileParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileParts.swift; sourceTree = "<group>"; };
@@ -835,17 +841,20 @@
 				1A7E2B000000000000000002 /* LogNightRitual.swift */,
 				1A7E57000000000000000002 /* LogNightSteps.swift */,
 				1A7E57000000000000000012 /* LogNightSky.swift */,
+				1A7E57010100000000000012 /* PlacePeopleViews.swift */,
 				5E0A1E0000000000000000C1 /* WhoContactBook.swift */,
 				5AFE7E0000000000000000C1 /* FindableByNumber.swift */,
 				5E0A1E0000000000000000C2 /* EditNightPeople.swift */,
 				5E0A1E000000000000000004 /* WhoWasThereAsk.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
 				5C7A0E5B1D0000000000A002 /* NightSkyView.swift */,
+				5D0C105E1D0000000000A002 /* SwipeDownToClose.swift */,
 				31D6E70000000000000000B3 /* NightSkyPainter.swift */,
 				31D6E70000000000000000B2 /* HomeWidgetView.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
 				CB2500020000000000000002 /* YearInReviewView.swift */,
 				57A2510000000000000000A2 /* NightStars.swift */,
+				C0332A1900000000000001A2 /* CommentsSheet.swift */,
 				CDC240020000000000000001 /* NightSocial.swift */,
 				CDF360020000000000000001 /* FriendProfileView.swift */,
 				7A0F1E020000000000000001 /* ProfileParts.swift */,
@@ -1450,12 +1459,14 @@
 				1A7E2B000000000000000001 /* LogNightRitual.swift in Sources */,
 				1A7E57000000000000000001 /* LogNightSteps.swift in Sources */,
 				1A7E57000000000000000011 /* LogNightSky.swift in Sources */,
+				1A7E57010100000000000011 /* PlacePeopleViews.swift in Sources */,
 				5E0A1E0000000000000000B1 /* WhoContactBook.swift in Sources */,
 				5AFE7E0000000000000000B1 /* FindableByNumber.swift in Sources */,
 				5E0A1E0000000000000000B2 /* EditNightPeople.swift in Sources */,
 				5E0A1E000000000000000003 /* WhoWasThereAsk.swift in Sources */,
 				CDAA00010000000000000001 /* ShareCard.swift in Sources */,
 				5C7A0E5B1D0000000000A001 /* NightSkyView.swift in Sources */,
+				5D0C105E1D0000000000A001 /* SwipeDownToClose.swift in Sources */,
 				31D6E70000000000000000A3 /* NightSkyPainter.swift in Sources */,
 				31D6E70000000000000000A2 /* HomeWidgetView.swift in Sources */,
 				31D6E70000000000000000A1 /* HomeWidget.swift in Sources */,
@@ -1467,6 +1478,7 @@
 				CD448A172FF7504400395BE1 /* ProfileView.swift in Sources */,
 				CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */,
 				57A2510000000000000000A1 /* NightStars.swift in Sources */,
+				C0332A1900000000000001A1 /* CommentsSheet.swift in Sources */,
 				CDC240010000000000000001 /* NightSocial.swift in Sources */,
 				CDF360010000000000000001 /* FriendProfileView.swift in Sources */,
 				7A0F1E010000000000000001 /* ProfileParts.swift in Sources */,

@@ -159,6 +159,12 @@ struct AddFlowView: View {
             start.date = auth.prefillNightDate ?? start.date
             start.fill(from: plan)
         }
+        // The morning after a bar crawl you went on (universe/bar-crawls, off in everything that ships).
+        if prefill == nil, CrawlSwitch.isOn(.recap), store.restorableDraft == nil,
+           let seed = CrawlMorning.seed(for: auth.prefillNightDate ?? start.date) {
+            start.date = auth.prefillNightDate ?? start.date
+            start.fill(from: seed)
+        }
         if prefill != nil, Self.keepsOnlyMe(start, typed: (draftStore ?? LogDraftStore.shared).restorableDraft) {
             start.onlyMe = true
         }

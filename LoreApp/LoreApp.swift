@@ -109,6 +109,8 @@ struct LoreApp: App {
             AppearancePreference(stored: raw).applyToWindows()
         }
         .onOpenURL { url in openIncoming(url) }
+        // Bar crawls (universe/bar-crawls): with the switch off, this is the content, untouched.
+        .modifier(CrawlLinkHost(isOn: CrawlSwitch.isOn(.planning)))
         // Universal Links (the invite, plan and reset pages; IncomingLinks). SwiftUI can hand
         // one to onOpenURL instead, so both go to `openIncoming`, which drops a repeat.
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
@@ -203,6 +205,9 @@ struct LoreApp: App {
             // A plan a friend sent: joined once signed in (`PlanJoinHost`). A link cut short on the
             // way has no token, and is answered as a plan that isn't open.
             auth.pendingPlanToken = PlanLink.parse(url)?.token ?? ""
+        } else if CrawlSwitch.isOn(.planning), let link = CrawlLink.parse(url) {
+            // A bar crawl's link (universe/bar-crawls): off in everything that ships.
+            CrawlRouter.shared.open(link)
         } else if let plan = PlanPageLink.planId(from: url) {
             // A plan of yours, from the Home Screen widget.
             if auth.isLoggedIn { PlanPageRouter.shared.planId = plan }
@@ -692,6 +697,8 @@ struct ScreenshotHarness: View {
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
             // Nights people can join (PlanInviteView.swift).
             case let name where PlanShot.screens.contains(name): PlanShot(name: name)
+            // Bar crawls (universe/bar-crawls): each part's own screens. None until Part 2.
+            case let name where CrawlShot.screens.contains(name): CrawlShot(name: name)
             // What's mixed in among the feed's nights (FeedMixViews.swift).
             case let name where FeedMixShot.screens.contains(name): FeedMixShot()
             case let name where NightsTogetherShot.screens.contains(name): NightsTogetherShot()

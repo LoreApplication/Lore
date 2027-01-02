@@ -1013,6 +1013,8 @@ struct ExploreView: View {
                 WeekPlansSection(sent: sent, joined: joined, canMake: weekPlans.canMake, onOpen: { weekOpenPlan = $0 })
                     .padding(.top, Theme.spaceMD)
             }
+            // Bar crawls (universe/bar-crawls): off in everything that ships.
+            if CrawlSwitch.isOn(.planning) { CrawlExploreSection() }
             // Not while your friends' nights are still coming: they'd push the rest down.
             if hasFriends || loadPhase != .loading {
                 ForEach(ExploreSection.order(hasFriends: hasFriends), id: \.self) { listSection($0) }

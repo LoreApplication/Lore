@@ -617,6 +617,11 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		BA4C4A3100000000000000A1 /* Universe */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Universe;
+			sourceTree = "<group>";
+		};
 		SIMUI00C2FF7600100395BE1 /* LoreAppUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = LoreAppUITests;
@@ -950,6 +955,7 @@
 				CB2F70012FF7504400395BE1 /* PlaceNights.swift */,
 				CE1100012FF7504400395BE1 /* VenueStore.swift */,
 				2C1D44F9780A45FDBEA9805B /* Views */,
+				BA4C4A3100000000000000A1 /* Universe */,
 				FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */,
 			);
 			path = LoreApp;
@@ -1066,6 +1072,9 @@
 				C11C00000000000000000032 /* PBXTargetDependency */,
 				5A4E0000000000000000000F /* PBXTargetDependency */,
 				31D6E700000000000000000F /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				BA4C4A3100000000000000A1 /* Universe */,
 			);
 			name = LoreApp;
 			packageProductDependencies = (

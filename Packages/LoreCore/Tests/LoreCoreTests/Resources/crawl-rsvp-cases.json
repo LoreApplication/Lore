@@ -1,0 +1,410 @@
+{
+  "about": "Bar crawl RSVP cases (docs/universe/bar-crawls.md, section 5.6). CrawlRSVPCasesTests runs CrawlRSVPEngine over them; Part 6 runs the web page's JavaScript over the same file.",
+  "how": "Each case starts with only the host going. Each step is an action at a time, and what's expected after it: the outcome, then who's going, who's waiting and who has asked, each in the order they first asked, and who moved up because of it. A setCap whose outcome is done changes the plan's cap for the steps after it. Ids are compared without case.",
+  "outcomes": ["going", "waitlisted:next", "waitlisted", "asked", "needs21", "closed", "notOpen", "unchanged", "done"],
+  "cases": [
+    {
+      "name": "21: an ask without the yes is needs21, and keeps nothing",
+      "rule": 1,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": false, "via": "app"}, "outcome": "needs21", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "21: a crawl that doesn't ask takes an ask without the yes",
+      "rule": 1,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": false, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": false, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "21: the yes is kept, so someone who left and comes back isn't asked twice",
+      "rule": 1,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "done", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": false, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "21: an ask-to-join crawl asks first too",
+      "rule": 1,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "approval", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": false, "via": "app"}, "outcome": "needs21", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam"], "movedUp": []}
+      ]
+    },
+    {
+      "name": "link: going while there's room, then the waitlist",
+      "rule": 2,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 3, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam", "ava"], "waiting": ["jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "leo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam", "ava"], "waiting": ["jo", "leo"], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "link: with no cap everyone is going",
+      "rule": 2,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava", "jo"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "leo", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava", "jo", "leo"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "link: an ask from the web follows the same rules",
+      "rule": 2,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "kit", "confirmed21": true, "via": "web"}, "outcome": "going", "going": ["noah", "kit"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "kit"], "waiting": ["sam"], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "approval: an ask is asked, and the host's yes is going",
+      "rule": 3,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "approval", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam", "ava"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "ava", "by": "noah"}, "outcome": "going", "going": ["noah", "ava"], "waiting": [], "asked": ["sam"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "sam", "by": "noah"}, "outcome": "going", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "approval: a yes with no room is the waitlist, and one yes is enough",
+      "rule": 3,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "approval", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam", "ava"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "sam", "by": "noah"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": ["ava"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "ava", "by": "noah"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "done", "going": ["noah", "ava"], "waiting": [], "asked": [], "movedUp": ["ava"]}
+      ]
+    },
+    {
+      "name": "approval: a no is silent, and asking again changes nothing",
+      "rule": 3,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "approval", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "turnDown", "person": "sam", "by": "noah"}, "outcome": "done", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "unchanged", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "sam", "by": "noah"}, "outcome": "unchanged", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "approval: only the host says yes or no",
+      "rule": 3,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "approval", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "sam", "by": "ava"}, "outcome": "notOpen", "going": ["noah"], "waiting": [], "asked": ["sam"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "turnDown", "person": "sam", "by": "sam"}, "outcome": "notOpen", "going": ["noah"], "waiting": [], "asked": ["sam"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "sam", "by": "noah"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "approval: a yes or a no to someone who isn't asking changes nothing",
+      "rule": 3,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "sam", "by": "noah"}, "outcome": "unchanged", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "ava", "by": "noah"}, "outcome": "unchanged", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "turnDown", "person": "sam", "by": "noah"}, "outcome": "unchanged", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "move up: someone leaves, and the first in line is going",
+      "rule": 4,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam"], "waiting": ["ava", "jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "done", "going": ["noah", "ava"], "waiting": ["jo"], "asked": [], "movedUp": ["ava"]}
+      ]
+    },
+    {
+      "name": "move up: someone is taken off, and the first in line is going",
+      "rule": 4,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "takeOff", "person": "sam", "by": "noah"}, "outcome": "done", "going": ["noah", "ava"], "waiting": [], "asked": [], "movedUp": ["ava"]}
+      ]
+    },
+    {
+      "name": "move up: the cap is raised, and as many move up as there's room for",
+      "rule": 4,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam"], "waiting": ["ava", "jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "leo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam"], "waiting": ["ava", "jo", "leo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": 4, "by": "noah"}, "outcome": "done", "going": ["noah", "sam", "ava", "jo"], "waiting": ["leo"], "asked": [], "movedUp": ["ava", "jo"]}
+      ]
+    },
+    {
+      "name": "move up: the cap is taken away, and everyone waiting is going",
+      "rule": 4,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam"], "waiting": ["ava", "jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": null, "by": "noah"}, "outcome": "done", "going": ["noah", "sam", "ava", "jo"], "waiting": [], "asked": [], "movedUp": ["ava", "jo"]},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "leo", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava", "jo", "leo"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "move up: someone waiting leaves, nobody moves, and the line closes up",
+      "rule": 4,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam"], "waiting": ["ava", "jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "ava"}, "outcome": "done", "going": ["noah", "sam"], "waiting": ["jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "leo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam"], "waiting": ["jo", "leo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "done", "going": ["noah", "jo"], "waiting": ["leo"], "asked": [], "movedUp": ["jo"]}
+      ]
+    },
+    {
+      "name": "cap: lowering it takes nobody off, and it can't go under who's going",
+      "rule": 5,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 5, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": 2, "by": "noah"}, "outcome": "unchanged", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": 3, "by": "noah"}, "outcome": "done", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam", "ava"], "waiting": ["jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": 1, "by": "noah"}, "outcome": "unchanged", "going": ["noah", "sam", "ava"], "waiting": ["jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": 61, "by": "noah"}, "outcome": "unchanged", "going": ["noah", "sam", "ava"], "waiting": ["jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": 3, "by": "noah"}, "outcome": "unchanged", "going": ["noah", "sam", "ava"], "waiting": ["jo"], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "cap: only the host sets it",
+      "rule": 5,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 3, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": 10, "by": "sam"}, "outcome": "notOpen", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam", "ava"], "waiting": ["jo"], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "host: the host counts toward the cap",
+      "rule": 6,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "host: the host can't leave, be taken off, or ask twice",
+      "rule": 6,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "noah"}, "outcome": "unchanged", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "takeOff", "person": "noah", "by": "noah"}, "outcome": "unchanged", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "noah", "confirmed21": true, "via": "app"}, "outcome": "unchanged", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "back: someone who left asks again from the back of the line",
+      "rule": 7,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam"], "waiting": ["ava", "jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "ava"}, "outcome": "done", "going": ["noah", "sam"], "waiting": ["jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam"], "waiting": ["jo", "ava"], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "taken off: never back on, however they ask",
+      "rule": 7,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "takeOff", "person": "sam", "by": "noah"}, "outcome": "done", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "notOpen", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": false, "via": "app"}, "outcome": "notOpen", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "unchanged", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "taken off: someone asking, and someone waiting",
+      "rule": 7,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "approval", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam", "ava"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "sam", "by": "noah"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": ["ava"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "ava", "by": "noah"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah", "sam"], "waiting": ["ava"], "asked": ["jo"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "takeOff", "person": "jo", "by": "noah"}, "outcome": "done", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "takeOff", "person": "ava", "by": "noah"}, "outcome": "done", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "notOpen", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "notOpen", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "twice: asking again changes nothing, going or waiting",
+      "rule": 7,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "unchanged", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "unchanged", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "leaving: someone who isn't on it has nothing to leave",
+      "rule": 7,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "unchanged", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "done", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "unchanged", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "taken off: only by the host",
+      "rule": 7,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "takeOff", "person": "ava", "by": "sam"}, "outcome": "notOpen", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "started: nobody new gets on",
+      "rule": 8,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-16T20:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "closed", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-16T21:30:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "closed", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "started: nobody moves up, and leaving stays possible",
+      "rule": 8,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-16T21:30:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "done", "going": ["noah"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-16T21:30:00-05:00", "action": {"do": "leave", "person": "ava"}, "outcome": "done", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "started: the host can still take someone off, and nothing else",
+      "rule": 8,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 3, "access": "approval", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "asked", "going": ["noah"], "waiting": [], "asked": ["sam", "ava"], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "sam", "by": "noah"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": ["ava"], "movedUp": []},
+        {"at": "2027-01-16T21:30:00-05:00", "action": {"do": "approve", "person": "ava", "by": "noah"}, "outcome": "closed", "going": ["noah", "sam"], "waiting": [], "asked": ["ava"], "movedUp": []},
+        {"at": "2027-01-16T21:30:00-05:00", "action": {"do": "turnDown", "person": "ava", "by": "noah"}, "outcome": "closed", "going": ["noah", "sam"], "waiting": [], "asked": ["ava"], "movedUp": []},
+        {"at": "2027-01-16T21:30:00-05:00", "action": {"do": "setCap", "cap": 5, "by": "noah"}, "outcome": "closed", "going": ["noah", "sam"], "waiting": [], "asked": ["ava"], "movedUp": []},
+        {"at": "2027-01-16T21:30:00-05:00", "action": {"do": "takeOff", "person": "sam", "by": "noah"}, "outcome": "done", "going": ["noah"], "waiting": [], "asked": ["ava"], "movedUp": []}
+      ]
+    },
+    {
+      "name": "over: twelve hours after the start everything is closed",
+      "rule": 8,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-17T08:00:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "closed", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-17T08:00:00-05:00", "action": {"do": "takeOff", "person": "sam", "by": "noah"}, "outcome": "closed", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-17T08:00:00-05:00", "action": {"do": "setCap", "cap": 4, "by": "noah"}, "outcome": "closed", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-17T08:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "closed", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "over: a minute before, leaving is still possible",
+      "rule": 8,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-17T07:59:00-05:00", "action": {"do": "leave", "person": "sam"}, "outcome": "done", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "called off: everything is closed",
+      "rule": 8,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false, "cancelled": true},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "closed", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": 4, "by": "noah"}, "outcome": "closed", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "noah"}, "outcome": "closed", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "bar: a bar's crawl is joined from the link, whatever it was saved as",
+      "rule": 9,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 2, "access": "approval", "asks21": true, "host": "noah", "barHost": true},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "approve", "person": "ava", "by": "noah"}, "outcome": "notOpen", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "turnDown", "person": "ava", "by": "noah"}, "outcome": "notOpen", "going": ["noah", "sam"], "waiting": ["ava"], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "ids are the same whatever their case",
+      "rule": 0,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": null, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "SAM"}, "outcome": "done", "going": ["noah", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "takeOff", "person": "AVA", "by": "NOAH"}, "outcome": "done", "going": ["noah"], "waiting": [], "asked": [], "movedUp": []}
+      ]
+    },
+    {
+      "name": "a whole week of it",
+      "rule": 0,
+      "plan": {"start": "2027-01-16T20:00:00-05:00", "cap": 3, "access": "link", "asks21": true, "host": "noah", "barHost": false},
+      "steps": [
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "sam", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "ava", "confirmed21": true, "via": "app"}, "outcome": "going", "going": ["noah", "sam", "ava"], "waiting": [], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam", "ava"], "waiting": ["jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "leo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted", "going": ["noah", "sam", "ava"], "waiting": ["jo", "leo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "takeOff", "person": "ava", "by": "noah"}, "outcome": "done", "going": ["noah", "sam", "jo"], "waiting": ["leo"], "asked": [], "movedUp": ["jo"]},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": 4, "by": "noah"}, "outcome": "done", "going": ["noah", "sam", "jo", "leo"], "waiting": [], "asked": [], "movedUp": ["leo"]},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "maya", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam", "jo", "leo"], "waiting": ["maya"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "leave", "person": "jo"}, "outcome": "done", "going": ["noah", "sam", "leo", "maya"], "waiting": [], "asked": [], "movedUp": ["maya"]},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "ask", "person": "jo", "confirmed21": true, "via": "app"}, "outcome": "waitlisted:next", "going": ["noah", "sam", "leo", "maya"], "waiting": ["jo"], "asked": [], "movedUp": []},
+        {"at": "2027-01-10T12:00:00-05:00", "action": {"do": "setCap", "cap": null, "by": "noah"}, "outcome": "done", "going": ["noah", "sam", "leo", "maya", "jo"], "waiting": [], "asked": [], "movedUp": ["jo"]}
+      ]
+    }
+  ]
+}
